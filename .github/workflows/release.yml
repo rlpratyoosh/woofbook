@@ -49,50 +49,7 @@ jobs:
         run: python scripts/build_binary.py --archive-name "${{ matrix.archive_name }}"
 
       - name: Smoke-test binary from external temporary directory
-        env:
-          EXE_NAME: ${{ matrix.exe_name }}
-        run: |
-          python - <<'PY'
-          import os
-          import shutil
-          import subprocess
-          import tempfile
-          from pathlib import Path
-
-          repo_root = Path.cwd()
-          binary_path = (repo_root / "dist" / "woofbook" / os.environ["EXE_NAME"]).resolve()
-          sample_pdf = (repo_root / "books" / "sample_book.pdf").resolve()
-
-          with tempfile.TemporaryDirectory() as tmp_dir:
-              tmp_path = Path(tmp_dir)
-              isolated_pdf = tmp_path / "sample_book.pdf"
-              shutil.copy2(sample_pdf, isolated_pdf)
-              out_dir = tmp_path / "audio_out"
-
-              subprocess.run([str(binary_path), "--help"], cwd=tmp_path, check=True)
-              subprocess.run(
-                  [str(binary_path), str(isolated_pdf), "--list-chapters"],
-                  cwd=tmp_path,
-                  check=True,
-              )
-              subprocess.run(
-                  [
-                      str(binary_path),
-                      str(isolated_pdf),
-                      "--format",
-                      "mp3",
-                      "-o",
-                      str(out_dir),
-                  ],
-                  cwd=tmp_path,
-                  check=True,
-              )
-
-              mp3_files = list(out_dir.glob("*.mp3"))
-              assert len(mp3_files) >= 2, f"Expected chapter + master MP3s, found: {mp3_files}"
-              assert (out_dir / "sample_book_complete.mp3").stat().st_size > 0
-              print(f"Smoke test passed! Generated {len(mp3_files)} MP3 files in {out_dir}")
-          PY
+        run: python scripts/smoke_test_binary.py --exe "${{ matrix.exe_name }}"
 
       - name: Upload binary archive artifact
         uses: actions/upload-artifact@v4

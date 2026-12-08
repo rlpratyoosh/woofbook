@@ -80,10 +80,34 @@ class TestPDFExtractor(unittest.TestCase):
         extractor = PDFExtractor(self.sample_book_path)
         chapters = extractor.extract_chapters()
 
-        self.assertGreaterEqual(len(chapters), 1)
-        first_chapter = chapters[0]
-        self.assertEqual(first_chapter.index, 1)
-        self.assertGreaterEqual(len(first_chapter.paragraphs), 1)
+        self.assertEqual(len(chapters), 3)
+        self.assertEqual(chapters[0].index, 1)
+        self.assertEqual(chapters[0].title, "Opening / Front Matter")
+        self.assertEqual(
+            chapters[0].paragraphs,
+            ["The Adventures of Watson", "Arthur Conan Doyle"],
+        )
+        self.assertEqual(chapters[1].title, "1. Chapter 1: The Beginning")
+        self.assertIn("sunny morning", chapters[1].paragraphs[0])
+        self.assertIn("Dr. Watson", chapters[1].paragraphs[0])
+        self.assertEqual(chapters[2].title, "2. Chapter 2: The Mystery Unfolds")
+        self.assertIn("door. Sherlock Holmes", chapters[2].paragraphs[0])
+        self.assertIn("carefully. The game", chapters[2].paragraphs[0])
+
+    def test_dehyphenate_line_breaks_preserves_compounds_and_paragraphs(self):
+        sample = (
+            "An extra-\nordinary discovery about a well-known\n"
+            "Franco-\nPrussian and end-of-\nline e-\nmail.\n\n"
+            "A hyphen-\n\nSeparated paragraph."
+        )
+        result = PDFExtractor.dehyphenate_line_breaks(sample)
+
+        self.assertIn("extraordinary", result)
+        self.assertIn("well-known", result)
+        self.assertIn("Franco-Prussian", result)
+        self.assertIn("end-of-line", result)
+        self.assertIn("e-mail", result)
+        self.assertIn("hyphen-\n\nSeparated", result)
 
     def test_initialization_raises_error_for_nonexistent_pdf(self):
         with self.assertRaises(FileNotFoundError):

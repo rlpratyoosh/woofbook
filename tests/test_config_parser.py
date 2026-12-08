@@ -1,12 +1,15 @@
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from woofbook.config_parser import (
     WoofbookConfiguration,
     find_config_toml_path,
     parse_config_toml,
+    resolve_weights_path,
 )
 import woofbook.config as config
 
@@ -138,6 +141,43 @@ format = "wav"
             config.reload_configuration()
             self.assertEqual(config.DEFAULT_VOICE, original_voice)
             self.assertEqual(config.DEFAULT_OUTPUT_FORMAT, original_format)
+
+    def test_external_cwd_uses_defaults_and_resolves_bundled_assets(self):
+        original_cwd = Path.cwd()
+        try:
+            os.chdir(self.base_path)
+            with patch(
+                "woofbook.config_parser.user_config_dir",
+                return_value=str(self.base_path / "user_cfg"),
+            ):
+                self.assertIsNone(find_config_toml_path())
+                parsed = parse_config_toml()
+                self.assertEqual(parsed.voice, "juno")
+                self.assertEqual(parsed.audio_output_directory, (self.base_path / "output").resolve())
+                self.assertTrue(Path(parsed.model_weights_path).exists())
+        finally:
+            os.chdir(original_cwd)
+
+    def test_resolve_weights_path_supports_meipass_and_user_cache_dir(self):
+        meipass_dir = self.base_path / "meipass"
+        meipass_dir.mkdir()
+        meipass_weights = meipass_dir / "woof_int8.npz"
+        meipass_weights.write_bytes(b"meipass-weights")
+
+        with patch.object(sys, "_MEIPASS", str(meipass_dir), create=True):
+            self.assertEqual(resolve_weights_path(), meipass_weights)
+
+        cache_dir = self.base_path / "cache"
+        cache_dir.mkdir()
+        cache_weights = cache_dir / "woof_int8.npz"
+        cache_weights.write_bytes(b"cache-weights")
+        with (
+            patch("woofbook.config_parser.user_cache_dir", return_value=str(cache_dir)),
+            patch("woofbook.config_parser.importlib.resources.files", side_effect=ImportError),
+            patch("woofbook.config_parser.Path.exists", autospec=True) as mock_exists,
+        ):
+            mock_exists.side_effect = lambda p: str(p) == str(cache_weights)
+            self.assertEqual(resolve_weights_path(), cache_weights.resolve())
 
 
 if __name__ == "__main__":

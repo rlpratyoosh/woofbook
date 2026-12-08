@@ -5,7 +5,9 @@ from .config_parser import (
     AudiobookConfiguration,
     WoofbookConfiguration,
     find_config_toml_path,
+    get_weights_search_paths,
     parse_config_toml,
+    resolve_weights_path,
 )
 
 ACTIVE_CONFIGURATION: WoofbookConfiguration = parse_config_toml()

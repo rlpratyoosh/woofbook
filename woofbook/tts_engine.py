@@ -1,8 +1,9 @@
-import sys
 from pathlib import Path
 from typing import Callable, Optional
 
 import numpy as np
+
+from underdog_woof import Woof
 
 from .config import (
     AUDIO_SAMPLE_RATE,
@@ -14,13 +15,15 @@ from .config import (
     DEFAULT_PARAGRAPH_PAUSE_SECONDS,
     DEFAULT_SYNTHESIS_TEMPERATURE,
     DEFAULT_VOICE,
+    get_weights_search_paths,
+    resolve_weights_path,
 )
 
 
 class TTSEngine:
     def __init__(
         self,
-        model_weights_path: str | Path = DEFAULT_MODEL_WEIGHTS_PATH,
+        model_weights_path: Optional[str | Path] = None,
         model_directory: str | Path = DEFAULT_MODEL_DIRECTORY,
         voice: str = DEFAULT_VOICE,
         temperature: float = DEFAULT_SYNTHESIS_TEMPERATURE,
@@ -32,7 +35,16 @@ class TTSEngine:
         eos: Optional[float] = None,
         retries: Optional[int] = None,
     ):
-        self.model_weights_path = Path(weights_path or model_weights_path).expanduser().resolve()
+        explicit_weights = weights_path or model_weights_path
+        if explicit_weights is not None:
+            resolved_weights = Path(explicit_weights).expanduser().resolve()
+        else:
+            default_weights = Path(DEFAULT_MODEL_WEIGHTS_PATH).expanduser().resolve()
+            resolved_weights = (
+                default_weights if default_weights.exists() else resolve_weights_path()
+            )
+
+        self.model_weights_path = resolved_weights
         self.model_directory = Path(model_dir or model_directory).expanduser().resolve()
         self.voice = voice.lower()
         self.temperature = temp if temp is not None else temperature
@@ -53,20 +65,17 @@ class TTSEngine:
             )
 
         if not self.model_weights_path.exists():
+            if explicit_weights is not None:
+                raise FileNotFoundError(
+                    f"Model weights file not found at: {self.model_weights_path}. "
+                    "Pass a valid path via --weights or WOOF_WEIGHTS_PATH."
+                )
+            searched = "\n  - ".join(str(p) for p in get_weights_search_paths())
             raise FileNotFoundError(
-                f"Weights file not found at: {self.model_weights_path}. "
-                f"Ensure underdog-woof is present or set --weights."
+                "Could not locate 'woof_int8.npz' model weights. Searched:\n"
+                f"  - {searched}\n"
+                "Place 'woof_int8.npz' in one of those locations or pass --weights <path>."
             )
-
-        if str(self.model_directory) not in sys.path:
-            sys.path.insert(0, str(self.model_directory))
-
-        try:
-            from underdog_woof import Woof
-        except ImportError as import_error:
-            raise ImportError(
-                f"Failed to import underdog_woof from {self.model_directory}: {import_error}"
-            ) from import_error
 
         self.woof_model = Woof(
             weights=str(self.model_weights_path),

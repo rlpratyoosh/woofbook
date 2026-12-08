@@ -1,11 +1,12 @@
 import tempfile
 import unittest
 import wave
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from unittest.mock import patch
 
 import numpy as np
 
-from woofbook.audio_exporter import AudioExporter
+from woofbook.audio_exporter import AudioExporter, resolve_ffmpeg_executable
 
 
 class TestAudioExporter(unittest.TestCase):
@@ -111,6 +112,20 @@ class TestAudioExporter(unittest.TestCase):
 
         self.assertTrue(result_master_path.exists())
         self.assertGreater(result_master_path.stat().st_size, 0)
+
+    def test_format_concat_manifest_entry_handles_windows_paths_and_quotes(self):
+        windows_path = PureWindowsPath(r"C:\Users\O'Brien\Books\Chapter 01.mp3")
+        formatted = AudioExporter.format_concat_manifest_entry(windows_path)
+        self.assertEqual(
+            formatted,
+            "file 'C:/Users/O'\\''Brien/Books/Chapter 01.mp3'",
+        )
+
+    def test_resolve_ffmpeg_executable_falls_back_to_imageio_ffmpeg(self):
+        with patch("woofbook.audio_exporter.shutil.which", return_value=None):
+            resolved = resolve_ffmpeg_executable()
+            self.assertIsNotNone(resolved)
+            self.assertTrue(Path(resolved).exists())
 
 
 if __name__ == "__main__":

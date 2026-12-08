@@ -11,12 +11,36 @@ Grace, Nice, sake) are not in the lexicon at all.
 Lexicon rows: written<TAB>respelling<TAB>flags. Built from general categories with GLM-5.3 and checked by a second
 model (tools/lexgen), never from evaluation sentences.
 """
+import importlib.resources
 import os
 import re
+import sys
 import unicodedata
+from pathlib import Path
+
+
+def _resolve_lexicon_path():
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        for candidate in (
+            Path(meipass) / "underdog_woof" / "respell.tsv",
+            Path(meipass) / "respell.tsv",
+        ):
+            if candidate.exists():
+                return str(candidate)
+
+    try:
+        resource = importlib.resources.files("underdog_woof").joinpath("respell.tsv")
+        if resource.is_file():
+            return str(resource)
+    except Exception:
+        pass
+
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "respell.tsv")
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LEXICON = os.path.join(HERE, "respell.tsv")
+LEXICON = _resolve_lexicon_path()
 WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
 
 
@@ -29,18 +53,36 @@ def fold(s):
 
 
 class Respeller:
-    def __init__(self, path=LEXICON):
+    def __init__(self, path=None):
         self.lex, self.maxn = {}, 1
-        if not os.path.exists(path):
+        if path is not None:
+            if not os.path.exists(path):
+                return
+            with open(path, encoding="utf-8") as f:
+                self._load_lines(f)
             return
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                if not line.strip() or line.startswith("#"):
-                    continue
-                p = line.rstrip("\n").split("\t")
-                key = fold(p[0])
-                self.lex[key] = (p[1], "c" in (p[2] if len(p) > 2 else ""))
-                self.maxn = max(self.maxn, key.count(" ") + 1)
+
+        if os.path.exists(LEXICON):
+            with open(LEXICON, encoding="utf-8") as f:
+                self._load_lines(f)
+            return
+
+        try:
+            resource = importlib.resources.files("underdog_woof").joinpath("respell.tsv")
+            if resource.is_file():
+                with resource.open("r", encoding="utf-8") as f:
+                    self._load_lines(f)
+        except Exception:
+            pass
+
+    def _load_lines(self, f):
+        for line in f:
+            if not line.strip() or line.startswith("#"):
+                continue
+            p = line.rstrip("\n").split("\t")
+            key = fold(p[0])
+            self.lex[key] = (p[1], "c" in (p[2] if len(p) > 2 else ""))
+            self.maxn = max(self.maxn, key.count(" ") + 1)
 
     def lookup(self, src):
         key = fold(src)

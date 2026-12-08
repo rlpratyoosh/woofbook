@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "woofbook"
+version = "0.1.0"
+description = "Convert PDF books into chapterized audiobooks using Underdog-Woof."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [
+    { name = "Pratyoosh Prakash" },
+]
+dependencies = [
+    "numpy>=1.24.0",
+    "pypdfium2",
+    "imageio-ffmpeg",
+    "platformdirs",
+]
+
+[project.scripts]
+woofbook = "woofbook.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["woofbook*", "underdog_woof*"]
+
+[tool.setuptools.package-data]
+underdog_woof = ["respell.tsv"]

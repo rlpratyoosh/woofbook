@@ -1,6 +1,6 @@
 # 🐶 Woofbook
 
-A lightweight Python tool that converts `.pdf` books into chapterized audiobooks using the [Underdog-Woof](https://huggingface.co/ConwayResearch/Underdog-Woof) text-to-speech model by Conway Research.
+A lightweight, cross-platform Python CLI tool that converts `.pdf` books into chapterized audiobooks on Windows, macOS, and Linux using the [Underdog-Woof](https://huggingface.co/ConwayResearch/Underdog-Woof) text-to-speech model by Conway Research.
 
 > [!NOTE]
 > **About This Project**: This project was created with the help of AI as a personal fun project. Contributions, feedback, and pull requests are warmly welcomed!
@@ -9,55 +9,34 @@ A lightweight Python tool that converts `.pdf` books into chapterized audiobooks
 
 ## ✨ Features
 
+- **Cross-Platform & Self-Contained**:
+  - Runs natively on **Windows, macOS, and Linux** with no manual `poppler-utils` or `ffmpeg` installation required (`pypdfium2` and `imageio-ffmpeg` bundle PDFium and FFmpeg automatically).
+  - Works from **any working directory** once installed as a CLI command (`woofbook`).
 - **Automatic PDF Text Cleaning**:
-  - Automatically joins hyphenated words split across lines (`some-` + `thing` $\rightarrow$ `something`).
+  - Automatically rejoins hyphenated words split across line wraps (`extra-` + `ordinary` $\rightarrow$ `extraordinary`) while preserving intentional compound hyphens.
   - Cleans headers, footers, standalone page numbers, and typographic ligatures (`ﬁ` $\rightarrow$ `fi`, `—` $\rightarrow$ `--`).
   - Preserves paragraphs and dialogue flow.
 - **Smart Chapter Detection**:
   - Automatically discovers chapters (`Chapter 1`, `CHAPTER IV`, `Prologue`, etc.).
   - Generates individual audio tracks for each chapter (`Chapter_01_....mp3`, `Chapter_02_....mp3`).
   - Merges all chapters into a seamless master audiobook (`<Book_Title>_complete.mp3`).
-- **Resumption & Checkpointing**:
-  - Automatically caches completed chapters in `.checkpoint.json`. If cancelled or interrupted, re-running resumes from the unfinished chapter without re-generating previous audio.
+- **Portable Resumption & Checkpointing**:
+  - Automatically caches completed chapters using relative paths in `.checkpoint.json`. If cancelled, interrupted, or moved across directories, re-running resumes from the unfinished chapter without re-generating previous audio.
 - **Configurable Pacing & Silence**:
   - Natural silence intervals between paragraphs (default: `0.45s`) and chapters (default: `2.0s`).
 - **Multiple Voices & Formats**:
   - Built-in voices: `juno` (default) and `mira`.
   - Audio formats: `mp3` (default, 128 kbps), `wav` (uncompressed 24 kHz), and `m4b`.
-- **Zero-Code Configuration (`config.toml`)**:
-  - Customize all parameters via `config.toml` at the project root without modifying Python code.
+- **Optional Configuration (`config.toml`)**:
+  - Works out of the box with built-in defaults, or customize parameters via `config.toml`.
 
 ---
 
 ## 📋 Prerequisites
 
-Before running the generator, ensure system dependencies are installed:
+- **Python**: **3.11 or higher**
 
-### 1. System Dependencies
-
-- **Python**: 3.11 or higher
-- **Poppler Utils** (for PDF text and metadata extraction):
-  ```bash
-  # Ubuntu / Debian
-  sudo apt install poppler-utils
-
-  # macOS (Homebrew)
-  brew install poppler
-
-  # Arch Linux
-  sudo pacman -S poppler
-  ```
-- **FFmpeg** (for MP3/M4B encoding and audio merging):
-  ```bash
-  # Ubuntu / Debian
-  sudo apt install ffmpeg
-
-  # macOS (Homebrew)
-  brew install ffmpeg
-
-  # Arch Linux
-  sudo pacman -S ffmpeg
-  ```
+No external OS binaries are required: PDF extraction uses `pypdfium2`, and MP3/M4B audio encoding uses a system `ffmpeg` if available on `PATH` or falls back automatically to the bundled `imageio-ffmpeg` binary.
 
 ---
 
@@ -70,33 +49,58 @@ git clone https://github.com/rlpratyoosh/woofbook.git
 cd woofbook
 ```
 
-### 2. Set Up Virtual Environment
+### 2. Install `woofbook`
+
+Using a virtual environment (Linux / macOS / Windows):
 
 ```bash
-python3 -m venv env
+python -m venv env
+# Linux / macOS:
 source env/bin/activate
-pip install -r requirements.txt
+# Windows (PowerShell):
+# .\env\Scripts\Activate.ps1
+
+pip install -e .
+```
+
+Or install as an isolated global CLI tool with `pipx` or `uv`:
+
+```bash
+pipx install .
+# or:
+uv tool install .
 ```
 
 ### 3. Generate an Audiobook
 
-The quantized model weights (`woof_int8.npz`, ~39 MB) are already bundled directly in the repository, so no extra downloads are required. Place your PDF file into `books/` (or pass any path directly):
+The quantized model weights (`woof_int8.npz`, ~39 MB) are bundled in the repository. Once installed, you can run `woofbook` from **any** directory:
 
 ```bash
-# Using the launcher script
-./run.sh books/sample_book.pdf
+# Convert any PDF from anywhere
+woofbook /path/to/my_book.pdf
 
-# Or using Python directly
-python3 main.py books/sample_book.pdf
+# Or test with the bundled sample PDF inside the repo
+woofbook books/sample_book.pdf
+
+# Or run directly via main.py without installing entrypoints
+python main.py books/sample_book.pdf
 ```
 
-Output files will be saved in `output/<book_title>/`.
+Output files are saved in `output/<book_title>/` inside your current working directory (unless `-o` / `--output-dir` or `config.toml` specifies another path).
 
 ---
 
-## ⚙️ Configuration (`config.toml`)
+## ⚙️ Configuration (`config.toml`) & Asset Resolution
 
-You can customize default behavior in `config.toml` at the project root:
+`config.toml` is **optional**—Woofbook provides built-in defaults when no config file is present. When searching for configuration, Woofbook checks in order:
+
+1. Explicit `--config <path>` CLI argument
+2. `WOOFBOOK_CONFIG_FILE` (or `AUDIOBOOK_CONFIG_FILE`) environment variable
+3. `./config.toml` in the current working directory
+4. User config directory (`platformdirs.user_config_dir("woofbook")/config.toml`)
+5. Built-in defaults
+
+Example `config.toml`:
 
 ```toml
 [model]
@@ -121,8 +125,15 @@ audio_output_directory = "output"
 
 You can also specify a custom configuration file at runtime:
 ```bash
-./run.sh books/my_book.pdf --config custom_config.toml
+woofbook /path/to/my_book.pdf --config custom_config.toml
 ```
+
+### Model Weights Resolution (`woof_int8.npz`)
+Woofbook resolves `woof_int8.npz` in the following priority order:
+1. `--weights <path>` CLI flag, `WOOF_WEIGHTS_PATH` env var, or `weights_path` in an active `config.toml`
+2. Frozen bundle directory (`sys._MEIPASS`, when packaged)
+3. Bundled package resource or repository root (`woof_int8.npz`)
+4. OS user cache directory (`platformdirs.user_cache_dir("woofbook")/woof_int8.npz`)
 
 ---
 
@@ -131,69 +142,69 @@ You can also specify a custom configuration file at runtime:
 ### Inspect Chapters Before Synthesizing
 Preview detected chapters, word counts, and page ranges without generating audio:
 ```bash
-./run.sh books/my_book.pdf --list-chapters
+woofbook my_book.pdf --list-chapters
 ```
 
 ### Dry Run (Review Extracted Text)
 Extract and clean text from the PDF into a preview `.txt` file without audio synthesis:
 ```bash
-./run.sh books/my_book.pdf --dry-run
+woofbook my_book.pdf --dry-run
 ```
 
 ### Choose Voice
 Switch between `juno` (default) and `mira`:
 ```bash
-./run.sh books/my_book.pdf --voice mira
+woofbook my_book.pdf --voice mira
 ```
 
 ### Convert Specific Page Ranges
 Test a specific range or skip introductory front matter:
 ```bash
-./run.sh books/my_book.pdf --start-page 10 --end-page 25
+woofbook my_book.pdf --start-page 10 --end-page 25
 ```
 
 ### Choose Audio Format & Bitrate
 ```bash
 # Uncompressed WAV output
-./run.sh books/my_book.pdf --format wav
+woofbook my_book.pdf --format wav
 
 # High quality MP3
-./run.sh books/my_book.pdf --format mp3 --bitrate 192k
+woofbook my_book.pdf --format mp3 --bitrate 192k
 
 # M4B Audiobook format
-./run.sh books/my_book.pdf --format m4b
+woofbook my_book.pdf --format m4b
 ```
 
 ### Custom Pauses
 Customize silence duration between paragraphs and chapters:
 ```bash
-./run.sh books/my_book.pdf --paragraph-pause 0.5 --chapter-pause 2.5
+woofbook my_book.pdf --paragraph-pause 0.5 --chapter-pause 2.5
 ```
 
 ### Force Regeneration
 Rebuild all chapters from scratch, ignoring existing checkpoints:
 ```bash
-./run.sh books/my_book.pdf --force
+woofbook my_book.pdf --force
 ```
 
 ### Disable Complete File Merging
 Keep individual chapter files only:
 ```bash
-./run.sh books/my_book.pdf --no-merge
+woofbook my_book.pdf --no-merge
 ```
 
 ---
 
 ## 🧪 Running Tests
 
-The test suite includes 47 unit and integration tests covering all modules:
+The test suite includes 56 unit and integration tests covering all modules:
 
 ```bash
-# Run using the test script
-./run_tests.sh
+# Run using the cross-platform test runner
+python run_tests.py
 
-# Or run directly with Python
-python3 run_tests.py
+# Or using unittest directly
+python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
 ---
@@ -202,29 +213,32 @@ python3 run_tests.py
 
 ```
 woofbook/
-├── books/                        # Place input PDF files here
+├── books/                        # Sample input PDF files
 │   └── sample_book.pdf
-├── output/                       # Output directory for generated audiobooks
-│   └── <book_title>/
-│       ├── Chapter_01_....mp3
-│       ├── Chapter_02_....mp3
-│       ├── <book_title>_complete.mp3
-│       └── .checkpoint.json
-├── woofbook/                     # Core library
+├── underdog_woof/                # Bundled CPU-only NumPy TTS engine & lexicon
 │   ├── __init__.py
+│   ├── __main__.py
+│   ├── normalize.py
+│   ├── respell.py
+│   ├── respell.tsv
+│   ├── runtime.py
+│   └── textsplit.py
+├── woofbook/                     # Core library & CLI package
+│   ├── __init__.py
+│   ├── cli.py                    # CLI entrypoint (`woofbook`)
 │   ├── config.py                 # Configuration loader
-│   ├── config_parser.py          # TOML configuration parser
-│   ├── pdf_extractor.py          # PDF text extraction & chapter detection
+│   ├── config_parser.py          # TOML config & asset path resolver
+│   ├── pdf_extractor.py          # pypdfium2 extraction, de-hyphenation & chapter detection
 │   ├── tts_engine.py             # Underdog-Woof model wrapper
-│   ├── audio_exporter.py         # FFmpeg / Wave audio encoding & merging
-│   ├── checkpoint_manager.py     # Checkpoint tracker
+│   ├── audio_exporter.py         # FFmpeg / imageio-ffmpeg / Wave encoding & merging
+│   ├── checkpoint_manager.py     # Portable checkpoint tracker
 │   └── pipeline.py               # End-to-end pipeline coordinator
-├── tests/                        # Test suite (47 unit & integration tests)
-├── config.toml                   # Root configuration file
-├── main.py                       # CLI application
-├── run.sh                        # Shell launcher script
-├── run_tests.sh                  # Test runner script
+├── tests/                        # Test suite (56 unit & integration tests)
+├── config.toml                   # Example / default configuration file
+├── main.py                       # Thin script wrapper for `woofbook.cli:main`
+├── pyproject.toml                # PEP 621 package metadata & `woofbook` script entrypoint
 ├── requirements.txt              # Python dependencies
+├── run_tests.py                  # Cross-platform test runner
 ├── woof_int8.npz                 # Bundled Underdog-Woof quantized weights (~39 MB)
 ├── .gitignore                    # Git ignore file
 └── README.md
@@ -248,5 +262,5 @@ Feel free to open an issue or submit a pull request!
 ## 🙏 Acknowledgements
 
 - [Underdog-Woof](https://huggingface.co/ConwayResearch/Underdog-Woof) by Conway Research for the compact, fast CPU-based text-to-speech model.
-- [Poppler](https://poppler.freedesktop.org/) for robust PDF text extraction tools.
-- [FFmpeg](https://ffmpeg.org/) for audio processing and conversion.
+- [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) / PDFium for cross-platform PDF text and metadata extraction.
+- [FFmpeg](https://ffmpeg.org/) & [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) for cross-platform audio processing and conversion.

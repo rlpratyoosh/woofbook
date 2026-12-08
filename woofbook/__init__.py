@@ -20,7 +20,9 @@ from .config_parser import (
     AudiobookConfiguration,
     WoofbookConfiguration,
     find_config_toml_path,
+    get_weights_search_paths,
     parse_config_toml,
+    resolve_weights_path,
 )
 from .pdf_extractor import Chapter, PDFExtractor
 from .pipeline import AudiobookPipeline, WoofbookPipeline, sanitize_filename
@@ -38,7 +40,9 @@ __all__ = [
     "WoofbookConfiguration",
     "AudiobookConfiguration",
     "find_config_toml_path",
+    "get_weights_search_paths",
     "parse_config_toml",
+    "resolve_weights_path",
     "reload_configuration",
     "ACTIVE_CONFIGURATION",
     "AVAILABLE_VOICES",

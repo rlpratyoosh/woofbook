@@ -1,11 +1,10 @@
 import re
-import shutil
-import subprocess
+import statistics
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-POPPLER_PAGE_DELIMITER = "\x0c"
+import pypdfium2 as pdfium
 
 LIGATURE_REPLACEMENTS = {
     "ﬁ": "fi",
@@ -25,6 +24,19 @@ LIGATURE_REPLACEMENTS = {
 STANDALONE_PAGE_NUMBER_PATTERN = re.compile(r"^[-–—\[\(]?\s*\d+\s*[-–—\]\)]?$")
 HYPHENATED_LINE_BREAK_PATTERN = re.compile(r"(\b[a-zA-Z]{2,})-\s+([a-zA-Z]{2,}\b)")
 WHITESPACE_NORMALIZATION_PATTERN = re.compile(r"\s+")
+
+# Rejoin line-wrapped words across single newlines without crossing paragraph boundaries (\n\n)
+# or stripping hyphens from multi-hyphen chains (end-of-\nline) / proper compounds (Franco-\nPrussian).
+_LINE_WRAP_LOWER_HYPHEN_PATTERN = re.compile(
+    r"(?<![A-Za-z]-)\b([A-Za-z]{2,})[-‐]\r?\n[^\S\r\n]*([a-z]{2,}\b)"
+)
+_LINE_WRAP_UPPER_HYPHEN_PATTERN = re.compile(
+    r"(?<![A-Za-z]-)\b([A-Z]{2,})[-‐]\r?\n[^\S\r\n]*([A-Z]{2,}\b)"
+)
+_COMPOUND_LINE_WRAP_PATTERN = re.compile(
+    r"([A-Za-z0-9])([-‐])\r?\n[^\S\r\n]*([A-Za-z0-9])"
+)
+_SOFT_HYPHEN_BREAK_PATTERN = re.compile(r"\u00ad\r?\n[^\S\r\n]*")
 
 CHAPTER_HEADING_PATTERN = re.compile(
     r"^(?:"
@@ -69,13 +81,129 @@ class PDFExtractor:
         if not self.pdf_path.exists():
             raise FileNotFoundError(f"PDF file not found: {self.pdf_path}")
 
-        self.pdftotext_executable_path = shutil.which("pdftotext")
-        self.pdfinfo_executable_path = shutil.which("pdfinfo")
+    @staticmethod
+    def dehyphenate_line_breaks(raw_text: str) -> str:
+        """Rejoin words hyphenated across line wraps without mangling compound hyphens or paragraph breaks."""
+        text = _SOFT_HYPHEN_BREAK_PATTERN.sub("", raw_text).replace("\u00ad", "")
+        text = _LINE_WRAP_LOWER_HYPHEN_PATTERN.sub(r"\1\2", text)
+        text = _LINE_WRAP_UPPER_HYPHEN_PATTERN.sub(r"\1\2", text)
+        text = _COMPOUND_LINE_WRAP_PATTERN.sub(r"\1\2\3", text)
+        return text
 
-        if not self.pdftotext_executable_path:
-            raise RuntimeError(
-                "pdftotext binary not found. Please install poppler-utils (e.g. sudo apt install poppler-utils)."
-            )
+    @staticmethod
+    def _extract_textpage_layout(textpage) -> str:
+        """Reconstruct lines, word spaces, and paragraph breaks from PDFium character boxes."""
+        char_count = textpage.count_chars()
+        if char_count <= 0:
+            return ""
+
+        page_chars = textpage.get_text_range()
+        lines: List[Tuple[float, float, str]] = []
+        current_chars: List[str] = []
+        current_y_values: List[float] = []
+        current_heights: List[float] = []
+        prev_right: Optional[float] = None
+        prev_char: Optional[str] = None
+        height_sum = 0.0
+        height_count = 0
+
+        def flush_line() -> None:
+            nonlocal current_chars, current_y_values, current_heights, prev_right, prev_char, height_sum, height_count
+            if current_chars:
+                line_text = "".join(current_chars).strip()
+                if line_text:
+                    lines.append(
+                        (
+                            statistics.median(current_y_values),
+                            statistics.median(current_heights),
+                            line_text,
+                        )
+                    )
+            current_chars = []
+            current_y_values = []
+            current_heights = []
+            prev_right = None
+            prev_char = None
+            height_sum = 0.0
+            height_count = 0
+
+        for char_index, character in enumerate(page_chars):
+            if character in ("\r", "\n"):
+                flush_line()
+                continue
+
+            left, bottom, right, top = textpage.get_charbox(char_index)
+            box_width = right - left
+            box_height = top - bottom
+            if character == " " or (box_width <= 0 and box_height <= 0):
+                if current_chars and current_chars[-1] != " ":
+                    current_chars.append(" ")
+                prev_char = character
+                continue
+
+            glyph_height = max(box_height, 1.0)
+            if not current_y_values:
+                current_y_values.append(bottom)
+                current_heights.append(glyph_height)
+                height_sum += glyph_height
+                height_count += 1
+            else:
+                avg_height = height_sum / height_count
+                if abs(bottom - current_y_values[-1]) > max(glyph_height, avg_height) * 0.85:
+                    flush_line()
+                    current_y_values.append(bottom)
+                    current_heights.append(glyph_height)
+                    height_sum += glyph_height
+                    height_count += 1
+                else:
+                    current_y_values.append(bottom)
+                    current_heights.append(glyph_height)
+                    height_sum += glyph_height
+                    height_count += 1
+
+            if (
+                prev_right is not None
+                and prev_char != " "
+                and current_chars
+                and current_chars[-1] != " "
+            ):
+                ref_height = max(glyph_height, height_sum / height_count)
+                horizontal_gap = left - prev_right
+                if horizontal_gap > ref_height * 0.28:
+                    current_chars.append(" ")
+
+            current_chars.append(character)
+            prev_right = right
+            prev_char = character
+
+        flush_line()
+
+        if not lines:
+            return ""
+
+        positive_gaps = [
+            lines[idx - 1][0] - lines[idx][0]
+            for idx in range(1, len(lines))
+            if lines[idx - 1][0] - lines[idx][0] > 0
+        ]
+        # Filter out large paragraph/section gaps when estimating normal line leading.
+        typical_heights = [line[1] for line in lines]
+        median_font_height = statistics.median(typical_heights) if typical_heights else 8.0
+        normal_line_gaps = [g for g in positive_gaps if g <= median_font_height * 3.0]
+        baseline_leading = (
+            statistics.median(normal_line_gaps)
+            if normal_line_gaps
+            else (median_font_height * 1.8)
+        )
+
+        output_lines = [lines[0][2]]
+        for idx in range(1, len(lines)):
+            vertical_gap = lines[idx - 1][0] - lines[idx][0]
+            if vertical_gap > max(baseline_leading * 1.35, lines[idx][1] * 2.2):
+                output_lines.append("")
+            output_lines.append(lines[idx][2])
+
+        return "\n".join(output_lines)
 
     def get_metadata(self) -> dict:
         metadata = {
@@ -84,68 +212,56 @@ class PDFExtractor:
             "pages": 0,
         }
 
-        if not self.pdfinfo_executable_path:
-            extracted_pages = self.extract_raw_pages()
-            metadata["pages"] = len(extracted_pages)
-            return metadata
-
+        pdf_document = pdfium.PdfDocument(str(self.pdf_path))
         try:
-            completed_process = subprocess.run(
-                [self.pdfinfo_executable_path, str(self.pdf_path)],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            for line in completed_process.stdout.splitlines():
-                if ":" not in line:
-                    continue
-                header_key, header_value = line.split(":", 1)
-                header_key = header_key.strip().lower()
-                header_value = header_value.strip()
-                if header_key == "pages" and header_value.isdigit():
-                    metadata["pages"] = int(header_value)
-                elif header_key == "title" and header_value:
-                    metadata["title"] = header_value
-                elif header_key == "author" and header_value:
-                    metadata["author"] = header_value
-        except Exception:
-            extracted_pages = self.extract_raw_pages()
-            metadata["pages"] = len(extracted_pages)
+            metadata["pages"] = len(pdf_document)
+            raw_metadata = pdf_document.get_metadata_dict() or {}
+            pdf_title = (raw_metadata.get("Title") or "").strip()
+            pdf_author = (raw_metadata.get("Author") or "").strip()
+            if pdf_title:
+                metadata["title"] = pdf_title
+            if pdf_author:
+                metadata["author"] = pdf_author
+        finally:
+            pdf_document.close()
 
         return metadata
 
     def extract_raw_pages(
         self, start_page: int = 1, end_page: Optional[int] = None
     ) -> List[Tuple[int, str]]:
-        extraction_command = [self.pdftotext_executable_path, "-layout", "-remove-hyphens", "all"]
-        if start_page > 1:
-            extraction_command.extend(["-f", str(start_page)])
-        if end_page is not None:
-            extraction_command.extend(["-l", str(end_page)])
+        pdf_document = pdfium.PdfDocument(str(self.pdf_path))
+        try:
+            total_pages = len(pdf_document)
+            if total_pages == 0:
+                return []
 
-        extraction_command.extend([str(self.pdf_path), "-"])
+            effective_start = max(1, start_page)
+            effective_end = total_pages if end_page is None else min(end_page, total_pages)
+            if effective_start > effective_end:
+                return []
 
-        completed_process = subprocess.run(
-            extraction_command,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        raw_page_texts = completed_process.stdout.split(POPPLER_PAGE_DELIMITER)
+            extracted_pages: List[Tuple[int, str]] = []
+            for page_number in range(effective_start, effective_end + 1):
+                page = pdf_document[page_number - 1]
+                textpage = None
+                try:
+                    textpage = page.get_textpage()
+                    raw_page_text = self._extract_textpage_layout(textpage)
+                    dehyphenated_page_text = self.dehyphenate_line_breaks(raw_page_text)
+                    extracted_pages.append((page_number, dehyphenated_page_text))
+                finally:
+                    if textpage is not None:
+                        textpage.close()
+                    page.close()
 
-        extracted_pages = []
-        current_page_number = start_page
-        for page_text in raw_page_texts:
-            if not page_text and current_page_number > (end_page or current_page_number):
-                continue
-            extracted_pages.append((current_page_number, page_text))
-            current_page_number += 1
-
-        return extracted_pages
+            return extracted_pages
+        finally:
+            pdf_document.close()
 
     @classmethod
     def clean_text(cls, raw_text: str) -> str:
-        cleaned_text = raw_text
+        cleaned_text = cls.dehyphenate_line_breaks(raw_text.replace("\r\n", "\n").replace("\r", "\n"))
         for ligature, replacement in LIGATURE_REPLACEMENTS.items():
             cleaned_text = cleaned_text.replace(ligature, replacement)
 

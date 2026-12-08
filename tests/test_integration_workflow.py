@@ -93,6 +93,8 @@ class TestWoofbookWorkflowIntegration(unittest.TestCase):
             [sys.executable, "main.py", str(self.sample_pdf_path), "--list-chapters"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True,
         )
         self.assertIn("Detected", completed_process.stdout)
@@ -112,6 +114,8 @@ class TestWoofbookWorkflowIntegration(unittest.TestCase):
             ],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True,
         )
         self.assertIn("Dry run completed", completed_process.stdout)
@@ -123,6 +127,8 @@ class TestWoofbookWorkflowIntegration(unittest.TestCase):
             [sys.executable, "main.py", "nonexistent_book.pdf"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         self.assertNotEqual(completed_process.returncode, 0)
         self.assertIn("Error: File not found", completed_process.stderr)

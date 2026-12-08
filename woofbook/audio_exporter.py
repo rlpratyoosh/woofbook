@@ -2,7 +2,7 @@ import shutil
 import subprocess
 import tempfile
 import wave
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -14,10 +14,36 @@ PCM_16BIT_BYTES_PER_SAMPLE = 2
 MONO_CHANNEL_COUNT = 1
 
 
+def resolve_ffmpeg_executable() -> Optional[str]:
+    """Resolve ffmpeg binary: system PATH first, then bundled imageio-ffmpeg wheel, else None."""
+    system_ffmpeg = shutil.which("ffmpeg")
+    if system_ffmpeg:
+        return system_ffmpeg
+
+    try:
+        import imageio_ffmpeg
+
+        bundled_ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        if bundled_ffmpeg and Path(bundled_ffmpeg).exists():
+            return bundled_ffmpeg
+    except Exception:
+        pass
+
+    return None
+
+
 class AudioExporter:
     def __init__(self, sample_rate: int = AUDIO_SAMPLE_RATE):
         self.sample_rate = sample_rate
-        self.ffmpeg_executable_path = shutil.which("ffmpeg")
+        self.ffmpeg_executable_path = resolve_ffmpeg_executable()
+
+    @staticmethod
+    def format_concat_manifest_entry(file_path: Path | PurePath) -> str:
+        """Format a file path for FFmpeg's concat demuxer across POSIX and Windows."""
+        target_path = file_path.resolve() if isinstance(file_path, Path) else file_path
+        posix_path = target_path.as_posix()
+        escaped_path = posix_path.replace("'", "'\\''")
+        return f"file '{escaped_path}'"
 
     def convert_float_to_pcm16(self, audio_samples: np.ndarray) -> np.ndarray:
         clipped_samples = np.clip(audio_samples, -1.0, 1.0)
@@ -150,9 +176,11 @@ class AudioExporter:
 
             with open(concat_manifest_path, "w", encoding="utf-8") as manifest_file:
                 for file_index, audio_file_path in enumerate(input_audio_paths):
-                    manifest_file.write(f"file '{audio_file_path.resolve()}'\n")
+                    manifest_file.write(f"{self.format_concat_manifest_entry(audio_file_path)}\n")
                     if silence_audio_path and file_index < len(input_audio_paths) - 1:
-                        manifest_file.write(f"file '{silence_audio_path.resolve()}'\n")
+                        manifest_file.write(
+                            f"{self.format_concat_manifest_entry(silence_audio_path)}\n"
+                        )
 
             ffmpeg_command = [
                 self.ffmpeg_executable_path,

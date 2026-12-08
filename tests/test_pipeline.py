@@ -1,8 +1,14 @@
+import io
 import tempfile
 import unittest
 from pathlib import Path
 
-from woofbook.pipeline import WoofbookPipeline, sanitize_filename
+from woofbook.pipeline import (
+    WoofbookPipeline,
+    sanitize_filename,
+    status_icon,
+    supports_ansi,
+)
 
 
 class TestWoofbookPipeline(unittest.TestCase):
@@ -18,6 +24,21 @@ class TestWoofbookPipeline(unittest.TestCase):
         self.assertEqual(sanitize_filename("The Great Gatsby!"), "the_great_gatsby")
         self.assertEqual(sanitize_filename("  Chapter  #1: Intro  "), "chapter_1_intro")
         self.assertEqual(sanitize_filename("Alice's Adventures"), "alices_adventures")
+
+    def test_sanitize_filename_windows_reserved_and_trailing_chars(self):
+        for reserved in ("CON", "prn", "Aux", "NUL", "COM1", "com9", "LPT1", "lpt9"):
+            sanitized = sanitize_filename(reserved)
+            self.assertNotEqual(sanitized, reserved.lower())
+            self.assertTrue(sanitized.startswith("_"))
+
+        self.assertEqual(sanitize_filename("CON. "), "_con")
+        self.assertEqual(sanitize_filename("my_chapter. . "), "my_chapter")
+        self.assertEqual(sanitize_filename("..."), "untitled")
+
+    def test_console_helpers_guard_ansi_and_ascii_fallback(self):
+        non_tty_buffer = io.TextIOWrapper(io.BytesIO(), encoding="ascii")
+        self.assertFalse(supports_ansi(non_tty_buffer))
+        self.assertEqual(status_icon("📖", "[Book]", stream=non_tty_buffer), "[Book]")
 
     def test_pipeline_initialization_configures_output_directory(self):
         custom_target_directory = self.output_directory_path / "custom_output"

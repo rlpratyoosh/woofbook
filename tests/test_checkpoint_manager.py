@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -69,6 +70,49 @@ class TestCheckpointManager(unittest.TestCase):
         self.checkpoint_manager.checkpoint_file_path.write_text("invalid json content {{{")
         fresh_checkpoint_manager = CheckpointManager(self.output_directory_path)
         self.assertEqual(fresh_checkpoint_manager.checkpoint_data, {"completed_chapters": {}})
+
+    def test_checkpoint_stores_relative_paths_and_survives_directory_move(self):
+        audio_file = self.output_directory_path / "Chapter_01_test.mp3"
+        audio_file.write_bytes(b"audio")
+        self.checkpoint_manager.record_chapter_completion(1, audio_file, "Chapter 1")
+
+        raw_json = json.loads(self.checkpoint_manager.checkpoint_file_path.read_text(encoding="utf-8"))
+        stored_path = raw_json["completed_chapters"]["1"]["file_path"]
+        self.assertEqual(stored_path, "Chapter_01_test.mp3")
+        self.assertFalse(Path(stored_path).is_absolute())
+
+        with tempfile.TemporaryDirectory() as moved_dir_str:
+            moved_dir = Path(moved_dir_str)
+            (moved_dir / "Chapter_01_test.mp3").write_bytes(b"audio")
+            (moved_dir / ".checkpoint.json").write_text(
+                self.checkpoint_manager.checkpoint_file_path.read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            moved_manager = CheckpointManager(moved_dir)
+            self.assertTrue(moved_manager.is_chapter_completed(1))
+            self.assertEqual(
+                moved_manager.get_completed_chapter_file_path(1),
+                (moved_dir / "Chapter_01_test.mp3").resolve(),
+            )
+
+    def test_checkpoint_supports_legacy_absolute_paths_after_move(self):
+        audio_file = self.output_directory_path / "Chapter_02_legacy.mp3"
+        audio_file.write_bytes(b"legacy-audio")
+        legacy_payload = {
+            "completed_chapters": {
+                "2": {
+                    "title": "Legacy",
+                    "file_path": "/nonexistent/old_mount/output/Chapter_02_legacy.mp3",
+                    "timestamp": 1.0,
+                }
+            }
+        }
+        self.checkpoint_manager.checkpoint_file_path.write_text(
+            json.dumps(legacy_payload), encoding="utf-8"
+        )
+        reloaded = CheckpointManager(self.output_directory_path)
+        self.assertTrue(reloaded.is_chapter_completed(2))
+        self.assertEqual(reloaded.get_completed_chapter_file_path(2), audio_file.resolve())
 
 
 if __name__ == "__main__":

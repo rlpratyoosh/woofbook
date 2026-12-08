@@ -6,7 +6,10 @@ with numpy only.
     wav = tts("Your order ships on March 3rd.")   # float32 mono, 24 kHz
     tts.save("out.wav", wav)
 """
+import importlib.resources
 import os
+import sys
+from pathlib import Path
 
 import numpy as np
 
@@ -18,7 +21,43 @@ __all__ = ["Woof", "SR", "VOICES"]
 
 VOICES = ("juno", "mira")
 
-WEIGHTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "woof_int8.npz")
+
+def _default_weights_path() -> str:
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        for candidate in (
+            Path(meipass) / "woof_int8.npz",
+            Path(meipass) / "underdog_woof" / "woof_int8.npz",
+            Path(meipass) / "woofbook" / "woof_int8.npz",
+        ):
+            if candidate.exists():
+                return str(candidate)
+
+    for pkg in ("underdog_woof", "woofbook"):
+        try:
+            resource = importlib.resources.files(pkg).joinpath("woof_int8.npz")
+            if resource.is_file():
+                return str(resource)
+        except Exception:
+            pass
+
+    repo_weights = Path(__file__).resolve().parent.parent / "woof_int8.npz"
+    if repo_weights.exists():
+        return str(repo_weights)
+
+    try:
+        from platformdirs import user_cache_dir
+
+        cache_weights = Path(user_cache_dir("woofbook")) / "woof_int8.npz"
+        if cache_weights.exists():
+            return str(cache_weights)
+    except Exception:
+        pass
+
+    return str(repo_weights)
+
+
+WEIGHTS = _default_weights_path()
 
 
 def _stall(wav, hop=960, db=-50.0):

@@ -1,14 +1,93 @@
+import importlib.resources
 import os
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
+
+from platformdirs import user_cache_dir, user_config_dir
+
+
+def _resolve_relative_path(path_string: str, base_directory: Path) -> Path:
+    target_path = Path(path_string).expanduser()
+    if target_path.is_absolute():
+        return target_path.resolve()
+    return (base_directory / target_path).resolve()
+
+
+def get_weights_search_paths(
+    explicit_weights_path: Optional[str | Path] = None,
+    base_directory: Optional[Path] = None,
+) -> List[Path]:
+    """Return candidate paths for woof_int8.npz in priority order."""
+    candidates: List[Path] = []
+    base = base_directory or Path.cwd()
+
+    if explicit_weights_path:
+        candidates.append(_resolve_relative_path(str(explicit_weights_path), base))
+        return candidates
+
+    weights_path_env = os.environ.get("WOOF_WEIGHTS_PATH")
+    if weights_path_env:
+        candidates.append(Path(weights_path_env).expanduser().resolve())
+        return candidates
+
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        meipass_dir = Path(meipass)
+        candidates.extend(
+            [
+                meipass_dir / "woof_int8.npz",
+                meipass_dir / "underdog_woof" / "woof_int8.npz",
+                meipass_dir / "woofbook" / "woof_int8.npz",
+            ]
+        )
+
+    for pkg in ("woofbook", "underdog_woof"):
+        try:
+            resource = importlib.resources.files(pkg).joinpath("woof_int8.npz")
+            if resource.is_file():
+                candidates.append(Path(str(resource)).resolve())
+        except Exception:
+            pass
+
+    repo_weights = (Path(__file__).resolve().parent.parent / "woof_int8.npz").resolve()
+    candidates.append(repo_weights)
+
+    cache_weights = (Path(user_cache_dir("woofbook")) / "woof_int8.npz").resolve()
+    candidates.append(cache_weights)
+
+    cwd_weights = (Path.cwd() / "woof_int8.npz").resolve()
+    if cwd_weights not in candidates:
+        candidates.append(cwd_weights)
+
+    return candidates
+
+
+def resolve_weights_path(
+    explicit_weights_path: Optional[str | Path] = None,
+    base_directory: Optional[Path] = None,
+) -> Path:
+    """Resolve woof_int8.npz path using explicit -> _MEIPASS -> bundled/repo -> user cache."""
+    candidates = get_weights_search_paths(
+        explicit_weights_path=explicit_weights_path,
+        base_directory=base_directory,
+    )
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    if explicit_weights_path or os.environ.get("WOOF_WEIGHTS_PATH"):
+        return candidates[0]
+    return (Path(user_cache_dir("woofbook")) / "woof_int8.npz").resolve()
 
 
 @dataclass
 class WoofbookConfiguration:
-    model_directory: str = "./"
-    model_weights_path: str = "./woof_int8.npz"
+    model_directory: str = field(
+        default_factory=lambda: str(Path(__file__).resolve().parent.parent)
+    )
+    model_weights_path: str = field(default_factory=lambda: str(resolve_weights_path()))
     books_directory: Path = field(default_factory=lambda: Path("books").resolve())
     audio_output_directory: Path = field(default_factory=lambda: Path("output").resolve())
     sample_rate: int = 24000
@@ -43,19 +122,11 @@ def find_config_toml_path(custom_config_path: Optional[str | Path] = None) -> Op
     if current_working_directory_config.exists():
         return current_working_directory_config.resolve()
 
-    project_root_directory = Path(__file__).resolve().parent.parent
-    project_root_config = project_root_directory / "config.toml"
-    if project_root_config.exists():
-        return project_root_config.resolve()
+    user_config_toml = Path(user_config_dir("woofbook")) / "config.toml"
+    if user_config_toml.exists():
+        return user_config_toml.resolve()
 
     return None
-
-
-def _resolve_relative_path(path_string: str, base_directory: Path) -> Path:
-    target_path = Path(path_string).expanduser()
-    if target_path.is_absolute():
-        return target_path.resolve()
-    return (base_directory / target_path).resolve()
 
 
 def parse_config_toml(config_path: Optional[str | Path] = None) -> WoofbookConfiguration:
@@ -85,23 +156,23 @@ def parse_config_toml(config_path: Optional[str | Path] = None) -> WoofbookConfi
                 return combined_toml_entries[candidate_key]
         return default
 
-    model_dir_raw = extract_value(
-        "model_directory", "model_dir", default=default_configuration.model_directory
-    )
+    model_dir_raw = extract_value("model_directory", "model_dir", default=None)
     model_directory_env = os.environ.get("WOOF_MODEL_DIR")
     if model_directory_env:
         resolved_model_directory = str(Path(model_directory_env).expanduser().resolve())
-    else:
+    elif model_dir_raw is not None:
         resolved_model_directory = str(_resolve_relative_path(str(model_dir_raw), base_directory))
+    else:
+        resolved_model_directory = default_configuration.model_directory
 
-    weights_raw = extract_value(
-        "weights_path", "model_weights_path", default=default_configuration.model_weights_path
-    )
+    weights_raw = extract_value("weights_path", "model_weights_path", default=None)
     weights_path_env = os.environ.get("WOOF_WEIGHTS_PATH")
     if weights_path_env:
         resolved_weights_path = str(Path(weights_path_env).expanduser().resolve())
-    else:
+    elif weights_raw is not None and resolved_config_path is not None:
         resolved_weights_path = str(_resolve_relative_path(str(weights_raw), base_directory))
+    else:
+        resolved_weights_path = str(resolve_weights_path())
 
     books_dir_raw = extract_value(
         "books_directory", "books_dir", default=str(default_configuration.books_directory)

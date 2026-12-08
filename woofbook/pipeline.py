@@ -1,9 +1,11 @@
+import os
 import re
 import sys
 import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from . import config
 from .audio_exporter import AudioExporter
 from .checkpoint_manager import CheckpointManager
 from .config import (
@@ -18,10 +20,92 @@ from .config import (
 from .pdf_extractor import Chapter, PDFExtractor
 from .tts_engine import TTSEngine
 
+WINDOWS_RESERVED_DEVICE_NAMES = frozenset(
+    {
+        "con",
+        "prn",
+        "aux",
+        "nul",
+        *(f"com{i}" for i in range(1, 10)),
+        *(f"lpt{i}" for i in range(1, 10)),
+    }
+)
+
+
+def configure_console_encoding() -> None:
+    """Best-effort UTF-8 console reconfiguration for Windows terminals."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+def supports_ansi(stream=None) -> bool:
+    """Return True only when the target stream is an interactive ANSI-capable terminal."""
+    target = stream or sys.stdout
+    isatty = getattr(target, "isatty", None)
+    if not callable(isatty) or not isatty():
+        return False
+
+    if os.environ.get("TERM") == "dumb":
+        return False
+
+    if sys.platform != "win32":
+        return True
+
+    if any(
+        os.environ.get(var)
+        for var in ("WT_SESSION", "ANSICON", "TERM_PROGRAM")
+    ) or os.environ.get("ConEmuANSI") == "ON":
+        return True
+
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        mode = ctypes.c_uint32()
+        if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
+            if mode.value & ENABLE_VIRTUAL_TERMINAL_PROCESSING:
+                return True
+            if kernel32.SetConsoleMode(handle, mode.value | ENABLE_VIRTUAL_TERMINAL_PROCESSING):
+                return True
+    except Exception:
+        pass
+
+    return False
+
+
+def supports_unicode_icons(stream=None) -> bool:
+    """Check whether the target stream encoding can represent Unicode status emojis."""
+    target = stream or sys.stdout
+    encoding = getattr(target, "encoding", None) or "utf-8"
+    try:
+        "📖✅❌⚠️🎙️".encode(encoding)
+        return True
+    except (UnicodeEncodeError, LookupError):
+        return False
+
+
+def status_icon(emoji: str, ascii_fallback: str, stream=None) -> str:
+    """Return emoji when stream encoding supports it, otherwise an ASCII fallback."""
+    return emoji if supports_unicode_icons(stream) else ascii_fallback
+
 
 def sanitize_filename(text: str) -> str:
-    cleaned_text = re.sub(r"[^\w\s-]", "", text).strip().lower()
-    return re.sub(r"[-\s]+", "_", cleaned_text)
+    cleaned_text = re.sub(r"[^\w\s-]", "", text).strip(" .").lower()
+    cleaned_text = re.sub(r"[-\s]+", "_", cleaned_text).strip(" .")
+    if not cleaned_text:
+        return "untitled"
+
+    stem = cleaned_text.split(".", 1)[0].rstrip(" .")
+    if stem in WINDOWS_RESERVED_DEVICE_NAMES:
+        return f"_{cleaned_text}"
+    return cleaned_text
 
 
 slugify = sanitize_filename
@@ -77,7 +161,7 @@ class WoofbookPipeline:
         if resolved_output_directory:
             self.book_output_directory = Path(resolved_output_directory).resolve()
         else:
-            self.book_output_directory = Path(DEFAULT_AUDIO_OUTPUT_DIRECTORY).resolve() / book_directory_slug
+            self.book_output_directory = Path(config.DEFAULT_AUDIO_OUTPUT_DIRECTORY).resolve() / book_directory_slug
 
         self.book_output_directory.mkdir(parents=True, exist_ok=True)
         self.checkpoint_manager = CheckpointManager(self.book_output_directory)
@@ -140,22 +224,26 @@ class WoofbookPipeline:
         return resolved_text_path
 
     def run(self, merge_master: bool = True) -> Dict[str, any]:
+        configure_console_encoding()
         pipeline_start_time = time.time()
+        ansi_enabled = supports_ansi(sys.stdout)
+        interactive_tty = bool(getattr(sys.stdout, "isatty", lambda: False)())
+
         print("\n" + "=" * 65)
-        print(f"📖 Starting Woofbook Generation: {self.book_metadata.get('title')}")
-        print(f"👤 Author      : {self.book_metadata.get('author')}")
-        print(f"🎙️  Voice       : {self.voice}")
-        print(f"🎵 Format      : {self.audio_format.upper()} ({self.audio_bitrate})")
-        print(f"📁 Output Dir  : {self.book_output_directory}")
+        print(f"{status_icon('📖', '[Book]')} Starting Woofbook Generation: {self.book_metadata.get('title')}")
+        print(f"{status_icon('👤', '[Author]')} Author      : {self.book_metadata.get('author')}")
+        print(f"{status_icon('🎙️', '[Voice]')}  Voice       : {self.voice}")
+        print(f"{status_icon('🎵', '[Audio]')} Format      : {self.audio_format.upper()} ({self.audio_bitrate})")
+        print(f"{status_icon('📁', '[Dir]')} Output Dir  : {self.book_output_directory}")
         print("=" * 65)
 
         chapters = self.list_chapters()
         if not chapters:
-            print("❌ No readable chapters or text found in the specified page range.")
+            print(f"{status_icon('❌', '[ERROR]')} No readable chapters or text found in the specified page range.")
             return {"status": "error", "error": "No text extracted"}
 
         total_word_count = sum(chapter.total_words for chapter in chapters)
-        print(f"\n📊 Extracted {len(chapters)} chapter(s) ({total_word_count:,} words total).\n")
+        print(f"\n{status_icon('📊', '[Stats]')} Extracted {len(chapters)} chapter(s) ({total_word_count:,} words total).\n")
 
         completed_chapter_file_paths: List[Path] = []
 
@@ -168,12 +256,12 @@ class WoofbookPipeline:
             if self.checkpoint_manager.is_chapter_completed(chapter.index):
                 existing_file_path = self.checkpoint_manager.get_completed_chapter_file_path(chapter.index)
                 if existing_file_path and existing_file_path.exists():
-                    print(f"⏩ [Chapter {chapter.index}/{len(chapters)}] '{chapter.title}' already exists. Skipping.")
+                    print(f"{status_icon('⏩', '[SKIP]')} [Chapter {chapter.index}/{len(chapters)}] '{chapter.title}' already exists. Skipping.")
                     completed_chapter_file_paths.append(existing_file_path)
                     continue
 
             print("-" * 65)
-            print(f"🎙️ Synthesizing Chapter {chapter.index}/{len(chapters)}: \"{chapter.title}\"")
+            print(f"{status_icon('🎙️', '[TTS]')} Synthesizing Chapter {chapter.index}/{len(chapters)}: \"{chapter.title}\"")
             print(
                 f"   Pages {chapter.start_page}-{chapter.end_page} | "
                 f"{len(chapter.paragraphs)} paragraphs | {chapter.total_words:,} words"
@@ -193,9 +281,15 @@ class WoofbookPipeline:
                 )
                 cleaned_preview = preview_snippet.replace("\n", " ")
                 completion_percentage = int((current_paragraph_index / total_paragraph_count) * 100)
-                sys.stdout.write(
-                    f"\r   [{completion_percentage:3d}%] Para {current_paragraph_index}/{total_paragraph_count}: \"{cleaned_preview}\"\033[K"
+                progress_line = (
+                    f"   [{completion_percentage:3d}%] Para {current_paragraph_index}/{total_paragraph_count}: \"{cleaned_preview}\""
                 )
+                if ansi_enabled:
+                    sys.stdout.write(f"\r{progress_line}\033[K")
+                elif interactive_tty:
+                    sys.stdout.write(f"\r{progress_line:<85}")
+                else:
+                    sys.stdout.write(f"{progress_line}\n")
                 sys.stdout.flush()
 
             chapter_audio_samples = self.tts_engine.synthesize_paragraphs(
@@ -203,7 +297,8 @@ class WoofbookPipeline:
                 pause_duration_seconds=self.paragraph_pause_seconds,
                 progress_callback=render_progress,
             )
-            sys.stdout.write("\n")
+            if ansi_enabled or interactive_tty:
+                sys.stdout.write("\n")
 
             chapter_metadata = {
                 "title": f"Chapter {chapter.index}: {chapter.title}",
@@ -219,7 +314,7 @@ class WoofbookPipeline:
                 metadata=chapter_metadata,
             )
             chapter_duration_seconds = time.time() - chapter_start_time
-            print(f"   ✅ Saved: {exported_chapter_audio_path.name} (took {chapter_duration_seconds:.1f}s)")
+            print(f"   {status_icon('✅', '[OK]')} Saved: {exported_chapter_audio_path.name} (took {chapter_duration_seconds:.1f}s)")
 
             self.checkpoint_manager.record_chapter_completion(
                 chapter.index, exported_chapter_audio_path, chapter.title
@@ -229,7 +324,7 @@ class WoofbookPipeline:
         master_audiobook_path = None
         if merge_master and len(completed_chapter_file_paths) > 1:
             print("\n" + "=" * 65)
-            print("🔀 Merging chapters into single complete audiobook...")
+            print(f"{status_icon('🔀', '[Merge]')} Merging chapters into single complete audiobook...")
             master_filename = f"{sanitize_filename(self.book_metadata.get('title'))}_complete.{self.audio_format}"
             master_destination_path = self.book_output_directory / master_filename
 
@@ -247,13 +342,13 @@ class WoofbookPipeline:
                 bitrate=self.audio_bitrate,
                 metadata=audiobook_metadata,
             )
-            print(f"✨ Master Audiobook Created: {master_audiobook_path}")
+            print(f"{status_icon('✨', '[Done]')} Master Audiobook Created: {master_audiobook_path}")
 
         total_elapsed_seconds = time.time() - pipeline_start_time
         print("\n" + "=" * 65)
-        print("🎉 Finished!")
-        print(f"⏱️ Total time elapsed : {total_elapsed_seconds / 60:.2f} minutes")
-        print(f"📂 Output directory   : {self.book_output_directory}")
+        print(f"{status_icon('🎉', '[Finished]')} Finished!")
+        print(f"{status_icon('⏱️', '[Time]')} Total time elapsed : {total_elapsed_seconds / 60:.2f} minutes")
+        print(f"{status_icon('📂', '[Output]')} Output directory   : {self.book_output_directory}")
         print("=" * 65 + "\n")
 
         return {

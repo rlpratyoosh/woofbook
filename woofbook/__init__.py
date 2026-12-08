@@ -27,6 +27,13 @@ from .config_parser import (
 from .pdf_extractor import Chapter, PDFExtractor
 from .pipeline import AudiobookPipeline, WoofbookPipeline, sanitize_filename
 from .tts_engine import TTSEngine
+from .weights import (
+    DEFAULT_WEIGHTS_URL,
+    WEIGHTS_SHA256,
+    WeightsDownloadError,
+    download_weights,
+    get_cached_weights_path,
+)
 
 __all__ = [
     "WoofbookPipeline",
@@ -57,4 +64,9 @@ __all__ = [
     "DEFAULT_AUDIO_OUTPUT_DIRECTORY",
     "AUDIO_SAMPLE_RATE",
     "SAMPLE_RATE",
+    "DEFAULT_WEIGHTS_URL",
+    "WEIGHTS_SHA256",
+    "WeightsDownloadError",
+    "download_weights",
+    "get_cached_weights_path",
 ]

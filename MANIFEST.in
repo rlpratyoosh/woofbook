@@ -1,0 +1,13 @@
+include LICENSE README.md pyproject.toml requirements.txt run_tests.py
+recursive-include woofbook *.py
+recursive-include underdog_woof *.py *.tsv
+recursive-include tests *.py
+exclude woof_int8.npz *.npz
+prune books
+prune output
+prune env
+prune dist
+prune build
+prune packaging
+prune scripts
+prune .github

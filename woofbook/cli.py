@@ -9,6 +9,7 @@ from woofbook.pipeline import (
     configure_console_encoding,
     status_icon,
 )
+from woofbook.weights import download_weights
 
 
 def main() -> None:
@@ -120,8 +121,24 @@ def main() -> None:
         action="store_true",
         help="Force re-generation of all chapters, ignoring existing checkpoints.",
     )
+    argument_parser.add_argument(
+        "--download-weights",
+        action="store_true",
+        help="Download and verify woof_int8.npz model weights to the user cache directory and exit.",
+    )
 
     parsed_arguments = argument_parser.parse_args()
+
+    if parsed_arguments.download_weights:
+        try:
+            download_weights(force=parsed_arguments.force)
+            return
+        except Exception as runtime_error:
+            print(
+                f"\n{status_icon('❌', '[ERROR]', sys.stderr)} Error: {runtime_error}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
     if not parsed_arguments.pdf:
         books_directory = Path(config.DEFAULT_BOOKS_DIRECTORY)

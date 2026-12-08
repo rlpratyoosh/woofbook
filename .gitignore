@@ -25,6 +25,9 @@ Thumbs.db
 *.swp
 *.swo
 
-# Test / cache artifacts
+# Test / cache / build artifacts
 .pytest_cache/
 .coverage
+build/
+dist/
+*.egg-info/

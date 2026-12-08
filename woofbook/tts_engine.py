@@ -15,9 +15,9 @@ from .config import (
     DEFAULT_PARAGRAPH_PAUSE_SECONDS,
     DEFAULT_SYNTHESIS_TEMPERATURE,
     DEFAULT_VOICE,
-    get_weights_search_paths,
     resolve_weights_path,
 )
+from .weights import download_weights
 
 
 class TTSEngine:
@@ -70,12 +70,8 @@ class TTSEngine:
                     f"Model weights file not found at: {self.model_weights_path}. "
                     "Pass a valid path via --weights or WOOF_WEIGHTS_PATH."
                 )
-            searched = "\n  - ".join(str(p) for p in get_weights_search_paths())
-            raise FileNotFoundError(
-                "Could not locate 'woof_int8.npz' model weights. Searched:\n"
-                f"  - {searched}\n"
-                "Place 'woof_int8.npz' in one of those locations or pass --weights <path>."
-            )
+            self.model_weights_path = download_weights()
+            self.weights_path = self.model_weights_path
 
         self.woof_model = Woof(
             weights=str(self.model_weights_path),

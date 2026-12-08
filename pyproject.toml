@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "woofbook"
-version = "0.1.0"
+version = "0.2.0"
 description = "Convert PDF books into chapterized audiobooks using Underdog-Woof."
 readme = "README.md"
 license = "MIT"
@@ -20,6 +20,11 @@ dependencies = [
     "platformdirs",
 ]
 
+[project.urls]
+Homepage = "https://github.com/rlpratyoosh/woofbook"
+Repository = "https://github.com/rlpratyoosh/woofbook"
+Issues = "https://github.com/rlpratyoosh/woofbook/issues"
+
 [project.scripts]
 woofbook = "woofbook.cli:main"
 
@@ -28,3 +33,9 @@ include = ["woofbook*", "underdog_woof*"]
 
 [tool.setuptools.package-data]
 underdog_woof = ["respell.tsv"]
+
+[tool.setuptools.exclude-package-data]
+"*" = ["woof_int8.npz", "*.npz"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

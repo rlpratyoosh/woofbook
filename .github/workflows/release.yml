@@ -1,0 +1,234 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-binaries:
+    name: Build binary (${{ matrix.archive_name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            archive_name: woofbook-linux-x86_64.tar.gz
+            exe_name: woofbook
+          - os: windows-latest
+            archive_name: woofbook-windows-x86_64.zip
+            exe_name: woofbook.exe
+          - os: macos-15
+            archive_name: woofbook-macos-arm64.tar.gz
+            exe_name: woofbook
+          - os: macos-15-intel
+            archive_name: woofbook-macos-x86_64.tar.gz
+            exe_name: woofbook
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pyinstaller
+
+      - name: Build --onedir binary and archive
+        run: python scripts/build_binary.py --archive-name "${{ matrix.archive_name }}"
+
+      - name: Smoke-test binary from external temporary directory
+        env:
+          EXE_NAME: ${{ matrix.exe_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import shutil
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          repo_root = Path.cwd()
+          binary_path = (repo_root / "dist" / "woofbook" / os.environ["EXE_NAME"]).resolve()
+          sample_pdf = (repo_root / "books" / "sample_book.pdf").resolve()
+
+          with tempfile.TemporaryDirectory() as tmp_dir:
+              tmp_path = Path(tmp_dir)
+              isolated_pdf = tmp_path / "sample_book.pdf"
+              shutil.copy2(sample_pdf, isolated_pdf)
+              out_dir = tmp_path / "audio_out"
+
+              subprocess.run([str(binary_path), "--help"], cwd=tmp_path, check=True)
+              subprocess.run(
+                  [str(binary_path), str(isolated_pdf), "--list-chapters"],
+                  cwd=tmp_path,
+                  check=True,
+              )
+              subprocess.run(
+                  [
+                      str(binary_path),
+                      str(isolated_pdf),
+                      "--format",
+                      "mp3",
+                      "-o",
+                      str(out_dir),
+                  ],
+                  cwd=tmp_path,
+                  check=True,
+              )
+
+              mp3_files = list(out_dir.glob("*.mp3"))
+              assert len(mp3_files) >= 2, f"Expected chapter + master MP3s, found: {mp3_files}"
+              assert (out_dir / "sample_book_complete.mp3").stat().st_size > 0
+              print(f"Smoke test passed! Generated {len(mp3_files)} MP3 files in {out_dir}")
+          PY
+
+      - name: Upload binary archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.archive_name }}
+          path: dist/${{ matrix.archive_name }}
+          if-no-files-found: error
+
+  build-python-dist:
+    name: Build & Verify Python sdist/wheel
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install build and twine
+        run: |
+          python -m pip install --upgrade pip
+          pip install build twine
+
+      - name: Build sdist and wheel
+        run: python -m build
+
+      - name: Validate distributions with twine
+        run: twine check dist/*
+
+      - name: Verify slim wheel/sdist contents and clean virtualenv install
+        run: |
+          python - <<'PY'
+          import subprocess
+          import tarfile
+          import tempfile
+          import venv
+          import zipfile
+          from pathlib import Path
+
+          dist_dir = Path("dist")
+          wheels = list(dist_dir.glob("*.whl"))
+          sdists = list(dist_dir.glob("*.tar.gz"))
+          assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
+          assert len(sdists) == 1, f"Expected 1 sdist, found {sdists}"
+
+          wheel_path = wheels[0]
+          sdist_path = sdists[0]
+          wheel_size_mb = wheel_path.stat().st_size / (1024 * 1024)
+          assert wheel_size_mb < 2.0, f"Wheel too large: {wheel_size_mb:.2f} MB"
+
+          with zipfile.ZipFile(wheel_path) as zf:
+              names = zf.namelist()
+              assert not any("woof_int8.npz" in n for n in names), "woof_int8.npz must not be in wheel"
+              assert any(n.endswith("underdog_woof/respell.tsv") for n in names), "respell.tsv missing from wheel"
+
+          with tarfile.open(sdist_path, "r:gz") as tf:
+              names = tf.getnames()
+              assert not any("woof_int8.npz" in n for n in names), "woof_int8.npz must not be in sdist"
+
+          with tempfile.TemporaryDirectory() as tmp_dir:
+              venv_dir = Path(tmp_dir) / "venv"
+              venv.create(venv_dir, with_pip=True)
+              pip_bin = venv_dir / "bin" / "pip"
+              cli_bin = venv_dir / "bin" / "woofbook"
+              subprocess.run([str(pip_bin), "install", str(wheel_path)], check=True)
+              subprocess.run([str(cli_bin), "--help"], cwd=tmp_dir, check=True)
+          print(f"Verified wheel ({wheel_size_mb:.2f} MB) and sdist cleanly.")
+          PY
+
+      - name: Upload Python distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-binaries, build-python-dist]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download binary archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Download Python distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: release-assets
+
+      - name: Copy weights and generate SHA256SUMS.txt
+        run: |
+          cp woof_int8.npz release-assets/woof_int8.npz
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*
+          body: |
+            ## Installation Notes
+
+            ### Standalone Binaries (Zero Python Required)
+            Download the archive for your platform, extract it, and run `woofbook`:
+            - **Linux (`x86_64`)**: `tar -xzf woofbook-linux-x86_64.tar.gz && ./woofbook/woofbook --help`
+            - **macOS (`arm64` / `x86_64`)**: Extract the `.tar.gz` and clear the Gatekeeper quarantine attribute before first launch (binaries are currently unsigned):
+              ```bash
+              tar -xzf woofbook-macos-arm64.tar.gz
+              xattr -cr woofbook
+              ./woofbook/woofbook --help
+              ```
+            - **Windows (`x86_64`)**: Extract the `.zip` and run `woofbook\woofbook.exe`. Because the binary is unsigned, Windows SmartScreen may show a prompt — click **More info** → **Run anyway**.
+
+            ### Python CLI Install (via GitHub)
+            ```bash
+            uv tool install git+https://github.com/rlpratyoosh/woofbook.git
+            # or
+            pipx install git+https://github.com/rlpratyoosh/woofbook.git
+            ```
+
+            ### Checksums
+            Verify downloads using `SHA256SUMS.txt`. `woof_int8.npz` and the slim Python wheel/sdist are also attached directly for `uv`/`pipx` installs.

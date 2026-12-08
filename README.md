@@ -34,26 +34,56 @@ A lightweight, cross-platform Python CLI tool that converts `.pdf` books into ch
 
 ## 📋 Prerequisites
 
-- **Python**: **3.11 or higher**
+- **Python CLI install**: **Python 3.11 or higher** (or `uv` / `pipx`).
+- **Standalone binary install**: **Zero prerequisites** (Python, NumPy, PDFium, FFmpeg, and the TTS weights are all bundled).
 
-No external OS binaries are required: PDF extraction uses `pypdfium2`, and MP3/M4B audio encoding uses a system `ffmpeg` if available on `PATH` or falls back automatically to the bundled `imageio-ffmpeg` binary.
+No external OS binaries (`poppler-utils` or system `ffmpeg`) are required: PDF extraction uses `pypdfium2`, and MP3/M4B audio encoding uses a system `ffmpeg` if available on `PATH` or falls back automatically to the bundled `imageio-ffmpeg` binary.
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Installation & Quick Start
 
-### 1. Clone the Repository
+### Option A: Python CLI (`uv` / `pipx` from GitHub)
+
+Install `woofbook` directly from GitHub as an isolated global CLI tool (works identically on Windows, macOS, and Linux):
+
+```bash
+# Using uv
+uv tool install git+https://github.com/rlpratyoosh/woofbook.git
+
+# Or using pipx
+pipx install git+https://github.com/rlpratyoosh/woofbook.git
+```
+
+You can also install the `.whl` attached to any [GitHub Release](https://github.com/rlpratyoosh/woofbook/releases) (`pipx install <wheel-url>`).
+
+The Python package wheel is slim (< 2 MB). On first synthesis (or via `woofbook --download-weights`), Woofbook automatically downloads and SHA-256 verifies `woof_int8.npz` (~39 MB) into your OS user cache directory.
+
+### Option B: Standalone Binaries (GitHub Releases — Zero Python Required)
+
+Download the pre-built archive for your platform from [GitHub Releases](https://github.com/rlpratyoosh/woofbook/releases):
+
+- **Linux (`x86_64`)** — `woofbook-linux-x86_64.tar.gz`:
+  ```bash
+  tar -xzf woofbook-linux-x86_64.tar.gz
+  ./woofbook/woofbook /path/to/my_book.pdf
+  ```
+- **macOS (`arm64` Apple Silicon / `x86_64` Intel)** — `woofbook-macos-arm64.tar.gz` or `woofbook-macos-x86_64.tar.gz`:
+  Because the binaries are currently unsigned, clear the Gatekeeper quarantine attribute once after extracting:
+  ```bash
+  tar -xzf woofbook-macos-arm64.tar.gz
+  xattr -cr woofbook
+  ./woofbook/woofbook /path/to/my_book.pdf
+  ```
+- **Windows (`x86_64`)** — `woofbook-windows-x86_64.zip`:
+  Extract the `.zip` archive and run `woofbook\woofbook.exe path\to\my_book.pdf`. Because the executable is currently unsigned, Windows SmartScreen may show a warning on first run — click **More info** $\rightarrow$ **Run anyway**.
+
+### Option C: From Source (Development)
 
 ```bash
 git clone https://github.com/rlpratyoosh/woofbook.git
 cd woofbook
-```
 
-### 2. Install `woofbook`
-
-Using a virtual environment (Linux / macOS / Windows):
-
-```bash
 python -m venv env
 # Linux / macOS:
 source env/bin/activate
@@ -63,17 +93,9 @@ source env/bin/activate
 pip install -e .
 ```
 
-Or install as an isolated global CLI tool with `pipx` or `uv`:
+### Generate an Audiobook
 
-```bash
-pipx install .
-# or:
-uv tool install .
-```
-
-### 3. Generate an Audiobook
-
-The quantized model weights (`woof_int8.npz`, ~39 MB) are bundled in the repository. Once installed, you can run `woofbook` from **any** directory:
+Once installed, you can run `woofbook` from **any** working directory:
 
 ```bash
 # Convert any PDF from anywhere
@@ -82,7 +104,7 @@ woofbook /path/to/my_book.pdf
 # Or test with the bundled sample PDF inside the repo
 woofbook books/sample_book.pdf
 
-# Or run directly via main.py without installing entrypoints
+# Or run directly via main.py from source
 python main.py books/sample_book.pdf
 ```
 
@@ -90,7 +112,7 @@ Output files are saved in `output/<book_title>/` inside your current working dir
 
 ---
 
-## ⚙️ Configuration (`config.toml`) & Asset Resolution
+## ⚙️ Configuration (`config.toml`) & Weights Caching
 
 `config.toml` is **optional**—Woofbook provides built-in defaults when no config file is present. When searching for configuration, Woofbook checks in order:
 
@@ -128,12 +150,28 @@ You can also specify a custom configuration file at runtime:
 woofbook /path/to/my_book.pdf --config custom_config.toml
 ```
 
-### Model Weights Resolution (`woof_int8.npz`)
+### Model Weights Resolution & Caching (`woof_int8.npz`)
 Woofbook resolves `woof_int8.npz` in the following priority order:
 1. `--weights <path>` CLI flag, `WOOF_WEIGHTS_PATH` env var, or `weights_path` in an active `config.toml`
-2. Frozen bundle directory (`sys._MEIPASS`, when packaged)
+2. Frozen bundle directory (`sys._MEIPASS`, inside standalone release binaries)
 3. Bundled package resource or repository root (`woof_int8.npz`)
-4. OS user cache directory (`platformdirs.user_cache_dir("woofbook")/woof_int8.npz`)
+4. OS user cache directory (`platformdirs.user_cache_dir("woofbook")/woof_int8.npz`):
+   - **Linux**: `~/.cache/woofbook/woof_int8.npz`
+   - **macOS**: `~/Library/Caches/woofbook/woof_int8.npz`
+   - **Windows**: `%LOCALAPPDATA%\woofbook\Cache\woof_int8.npz`
+5. **First-run auto-download**: For slim `uv`/`pipx` installs from GitHub, if `woof_int8.npz` is not present locally, Woofbook downloads it to the cache directory and verifies its SHA-256 checksum automatically.
+
+**Pre-fetch, mirror, or offline usage**:
+```bash
+# Pre-fetch and verify weights without converting a book
+woofbook --download-weights
+
+# Force re-download from a custom mirror URL
+WOOFBOOK_WEIGHTS_URL="https://example.com/woof_int8.npz" woofbook --download-weights --force
+
+# Run completely offline with a local weights file
+woofbook my_book.pdf --weights /path/to/woof_int8.npz
+```
 
 ---
 
@@ -197,14 +235,14 @@ woofbook my_book.pdf --no-merge
 
 ## 🧪 Running Tests
 
-The test suite includes 56 unit and integration tests covering all modules:
+The test suite covers all modules:
 
 ```bash
-# Run using the cross-platform test runner
-python run_tests.py
+# Run with pytest
+pytest -v
 
-# Or using unittest directly
-python -m unittest discover -s tests -p "test_*.py" -v
+# Or using the standard library runner
+python run_tests.py
 ```
 
 ---
@@ -213,8 +251,15 @@ python -m unittest discover -s tests -p "test_*.py" -v
 
 ```
 woofbook/
+├── .github/workflows/            # CI & multi-platform Release workflows
+│   ├── ci.yml
+│   └── release.yml
 ├── books/                        # Sample input PDF files
 │   └── sample_book.pdf
+├── packaging/                    # PyInstaller --onedir packaging spec
+│   └── woofbook.spec
+├── scripts/                      # Build helper scripts
+│   └── build_binary.py
 ├── underdog_woof/                # Bundled CPU-only NumPy TTS engine & lexicon
 │   ├── __init__.py
 │   ├── __main__.py
@@ -225,22 +270,25 @@ woofbook/
 │   └── textsplit.py
 ├── woofbook/                     # Core library & CLI package
 │   ├── __init__.py
+│   ├── audio_exporter.py         # FFmpeg / imageio-ffmpeg / Wave encoding & merging
+│   ├── checkpoint_manager.py     # Portable checkpoint tracker
 │   ├── cli.py                    # CLI entrypoint (`woofbook`)
 │   ├── config.py                 # Configuration loader
 │   ├── config_parser.py          # TOML config & asset path resolver
+│   ├── console.py                # Cross-platform UTF-8 / ANSI / ASCII console helpers
 │   ├── pdf_extractor.py          # pypdfium2 extraction, de-hyphenation & chapter detection
+│   ├── pipeline.py               # End-to-end pipeline coordinator
 │   ├── tts_engine.py             # Underdog-Woof model wrapper
-│   ├── audio_exporter.py         # FFmpeg / imageio-ffmpeg / Wave encoding & merging
-│   ├── checkpoint_manager.py     # Portable checkpoint tracker
-│   └── pipeline.py               # End-to-end pipeline coordinator
-├── tests/                        # Test suite (56 unit & integration tests)
+│   └── weights.py                # Verified on-demand weights downloader
+├── tests/                        # Unit & integration test suite
 ├── config.toml                   # Example / default configuration file
 ├── main.py                       # Thin script wrapper for `woofbook.cli:main`
+├── MANIFEST.in                   # Source distribution include/exclude rules
 ├── pyproject.toml                # PEP 621 package metadata & `woofbook` script entrypoint
 ├── requirements.txt              # Python dependencies
 ├── run_tests.py                  # Cross-platform test runner
-├── woof_int8.npz                 # Bundled Underdog-Woof quantized weights (~39 MB)
-├── .gitignore                    # Git ignore file
+├── woof_int8.npz                 # Underdog-Woof quantized weights (~39 MB, excluded from wheels)
+├── .gitignore
 └── README.md
 ```
 

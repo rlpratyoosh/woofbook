@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const APP_VERSION = "0.2.0";
+  const APP_VERSION = "0.3.0";
   const RELEASE_BASE = "https://github.com/rlpratyoosh/woofbook/releases/latest/download";
   const RELEASE_LATEST_PAGE = "https://github.com/rlpratyoosh/woofbook/releases/latest";
 

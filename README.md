@@ -1,6 +1,6 @@
-# 🐶 Woofbook
+# 🐶 Woofbook (`v0.3.0`)
 
-A lightweight, cross-platform Python CLI tool that converts `.pdf` books into chapterized audiobooks on Windows, macOS, and Linux using the [Underdog-Woof](https://huggingface.co/ConwayResearch/Underdog-Woof) text-to-speech model by Conway Research.
+A lightweight, cross-platform audiobook generator and local browser app that converts `.pdf` books into chapterized audiobooks on Windows, macOS, and Linux using the [Underdog-Woof](https://huggingface.co/ConwayResearch/Underdog-Woof) text-to-speech model by Conway Research.
 
 > [!NOTE]
 > **About This Project**: This project was created with the help of AI as a personal fun project. Contributions, feedback, and pull requests are warmly welcomed!
@@ -11,10 +11,14 @@ A lightweight, cross-platform Python CLI tool that converts `.pdf` books into ch
 
 - **Cross-Platform & Self-Contained**:
   - Runs natively on **Windows, macOS, and Linux** with no manual `poppler-utils` or `ffmpeg` installation required (`pypdfium2` and `imageio-ffmpeg` bundle PDFium and FFmpeg automatically).
-  - Works from **any working directory** once installed as a CLI command (`woofbook`).
+  - Includes both the **`woofbook` CLI** and **`woofbook-server`**, a local single-page browser UI (`http://127.0.0.1:<port>`) with zero login required.
+  - Works from **any working directory** once installed.
+- **Local Browser UI (`woofbook-server`)**:
+  - Autumn Day (Light Mode) and Sky-Blue Night (Dark Mode) Liquid Glass interface with zero external CDN dependencies.
+  - Interactive model load/unload (`woof_int8.npz` reused across conversions in RAM), PDF drag-and-drop upload or local file path inspection, live SSE chapter/paragraph progress, cooperative cancellation, master audio or chapter ZIP download, and explicit **Shutdown Server** exit.
 - **Automatic PDF Text Cleaning**:
-  - Automatically rejoins hyphenated words split across line wraps (`extra-` + `ordinary` $\rightarrow$ `extraordinary`) while preserving intentional compound hyphens.
-  - Cleans headers, footers, standalone page numbers, and typographic ligatures (`ﬁ` $\rightarrow$ `fi`, `—` $\rightarrow$ `--`).
+  - Automatically rejoins hyphenated words split across line wraps (`extra-` + `ordinary` -> `extraordinary`) while preserving intentional compound hyphens.
+  - Cleans headers, footers, standalone page numbers, and typographic ligatures (`ﬁ` -> `fi`, typographic dashes -> `--`).
   - Preserves paragraphs and dialogue flow.
 - **Smart Chapter Detection**:
   - Automatically discovers chapters (`Chapter 1`, `CHAPTER IV`, `Prologue`, etc.).
@@ -43,40 +47,40 @@ No external OS binaries (`poppler-utils` or system `ffmpeg`) are required: PDF e
 
 ## 🚀 Installation & Quick Start
 
-### Option A: Python CLI (`uv` / `pipx` from GitHub)
+### Option A: Python CLI & Local Server (`uv` / `pipx` from GitHub)
 
-Install `woofbook` directly from GitHub as an isolated global CLI tool (works identically on Windows, macOS, and Linux):
+Install `woofbook` and `woofbook-server` directly from GitHub as isolated global tools (works identically on Windows, macOS, and Linux):
 
 ```bash
 # Using uv
-uv tool install git+https://github.com/rlpratyoosh/woofbook.git
+uv tool install git+https://github.com/rlpratyoosh/woofbook
 
 # Or using pipx
 pipx install git+https://github.com/rlpratyoosh/woofbook.git
 ```
 
-You can also install the `.whl` attached to any [GitHub Release](https://github.com/rlpratyoosh/woofbook/releases) (`pipx install <wheel-url>`).
+The Python package wheel is slim (< 2 MB). On first synthesis, first web model load, or via `woofbook --download-weights`, Woofbook automatically downloads and SHA-256 verifies `woof_int8.npz` (~39 MB) into your OS user cache directory.
 
-The Python package wheel is slim (< 2 MB). On first synthesis (or via `woofbook --download-weights`), Woofbook automatically downloads and SHA-256 verifies `woof_int8.npz` (~39 MB) into your OS user cache directory.
+### Option B: Standalone Desktop Archives (GitHub Releases | Zero Python Required)
 
-### Option B: Standalone Binaries (GitHub Releases — Zero Python Required)
+Download the pre-built archive for your platform from [GitHub Releases](https://github.com/rlpratyoosh/woofbook/releases) (or the [Woofbook Landing Page](https://rlpratyoosh.github.io/woofbook/)). Each archive extracts a single `woofbook/` directory containing **both** executables (`woofbook-server` for the local web UI and `woofbook` for the CLI) sharing bundled Python, PDFium, FFmpeg, and `woof_int8.npz`:
 
-Download the pre-built archive for your platform from [GitHub Releases](https://github.com/rlpratyoosh/woofbook/releases):
-
-- **Linux (`x86_64`)** — `woofbook-linux-x86_64.tar.gz`:
+- **Linux (`x86_64`)** | `woofbook-linux-x86_64.tar.gz`:
   ```bash
   tar -xzf woofbook-linux-x86_64.tar.gz
+  ./woofbook/woofbook-server          # Local browser UI
   ./woofbook/woofbook /path/to/my_book.pdf
   ```
-- **macOS (`arm64` Apple Silicon / `x86_64` Intel)** — `woofbook-macos-arm64.tar.gz` or `woofbook-macos-x86_64.tar.gz`:
+- **macOS (`arm64` Apple Silicon / `x86_64` Intel)** | `woofbook-macos-arm64.tar.gz` or `woofbook-macos-x86_64.tar.gz`:
   Because the binaries are currently unsigned, clear the Gatekeeper quarantine attribute once after extracting:
   ```bash
   tar -xzf woofbook-macos-arm64.tar.gz
   xattr -cr woofbook
+  ./woofbook/woofbook-server          # Local browser UI
   ./woofbook/woofbook /path/to/my_book.pdf
   ```
-- **Windows (`x86_64`)** — `woofbook-windows-x86_64.zip`:
-  Extract the `.zip` archive and run `woofbook\woofbook.exe path\to\my_book.pdf`. Because the executable is currently unsigned, Windows SmartScreen may show a warning on first run — click **More info** $\rightarrow$ **Run anyway**.
+- **Windows (`x86_64`)** | `woofbook-windows-x86_64.zip`:
+  Extract the `.zip` archive and double-click `woofbook\woofbook-server.exe` to open the browser UI, or run `woofbook\woofbook.exe path\to\my_book.pdf` from PowerShell. Because the executables are currently unsigned, Windows SmartScreen may show a warning on first run: click **More info** -> **Run anyway**.
 
 ### Option C: From Source (Development)
 
@@ -93,7 +97,19 @@ source env/bin/activate
 pip install -e .
 ```
 
-### Generate an Audiobook
+### Launch the Local Browser UI (`woofbook-server`)
+
+```bash
+# Start local server on an ephemeral 127.0.0.1 port and open your browser
+woofbook-server
+
+# Optional flags for debugging
+woofbook-server --port 8765 --no-browser
+```
+
+The terminal prints the authenticated `http://127.0.0.1:<port>/auth?token=...` URL in case you close your tab. Use the **Shutdown Server** button in the web UI to stop the process cleanly.
+
+### Generate an Audiobook via CLI (`woofbook`)
 
 Once installed, you can run `woofbook` from **any** working directory:
 
@@ -114,7 +130,7 @@ Output files are saved in `output/<book_title>/` inside your current working dir
 
 ## ⚙️ Configuration (`config.toml`) & Weights Caching
 
-`config.toml` is **optional**—Woofbook provides built-in defaults when no config file is present. When searching for configuration, Woofbook checks in order:
+`config.toml` is **optional**: Woofbook provides built-in defaults when no config file is present. When searching for configuration, Woofbook checks in order:
 
 1. Explicit `--config <path>` CLI argument
 2. `WOOFBOOK_CONFIG_FILE` (or `AUDIOBOOK_CONFIG_FILE`) environment variable
@@ -256,10 +272,19 @@ woofbook/
 │   └── release.yml
 ├── books/                        # Sample input PDF files
 │   └── sample_book.pdf
-├── packaging/                    # PyInstaller --onedir packaging spec
+├── docs/                         # GitHub Pages static landing page
+│   ├── app.js
+│   ├── favicon.svg
+│   ├── index.html
+│   ├── scene.svg
+│   └── styles.css
+├── packaging/                    # Dual-executable PyInstaller --onedir spec & shims
+│   ├── entry_cli.py
+│   ├── entry_server.py
 │   └── woofbook.spec
-├── scripts/                      # Build helper scripts
-│   └── build_binary.py
+├── scripts/                      # Build & smoke-test helper scripts
+│   ├── build_binary.py
+│   └── smoke_test_binary.py
 ├── underdog_woof/                # Bundled CPU-only NumPy TTS engine & lexicon
 │   ├── __init__.py
 │   ├── __main__.py
@@ -268,7 +293,7 @@ woofbook/
 │   ├── respell.tsv
 │   ├── runtime.py
 │   └── textsplit.py
-├── woofbook/                     # Core library & CLI package
+├── woofbook/                     # Core library, CLI & local web server
 │   ├── __init__.py
 │   ├── audio_exporter.py         # FFmpeg / imageio-ffmpeg / Wave encoding & merging
 │   ├── checkpoint_manager.py     # Portable checkpoint tracker
@@ -279,12 +304,17 @@ woofbook/
 │   ├── pdf_extractor.py          # pypdfium2 extraction, de-hyphenation & chapter detection
 │   ├── pipeline.py               # End-to-end pipeline coordinator
 │   ├── tts_engine.py             # Underdog-Woof model wrapper
-│   └── weights.py                # Verified on-demand weights downloader
+│   ├── weights.py                # Verified on-demand weights downloader
+│   └── web/                      # FastAPI backend, launcher & Liquid Glass UI
+│       ├── launcher.py           # Token auth launcher (`woofbook-server`)
+│       ├── manager.py            # Thread-safe ModelManager & single-worker JobManager
+│       ├── server.py             # FastAPI routes, SSE progress & static serving
+│       └── static/               # Browser UI assets (`index.html`, `styles.css`, `app.js`, SVGs)
 ├── tests/                        # Unit & integration test suite
 ├── config.toml                   # Example / default configuration file
 ├── main.py                       # Thin script wrapper for `woofbook.cli:main`
 ├── MANIFEST.in                   # Source distribution include/exclude rules
-├── pyproject.toml                # PEP 621 package metadata & `woofbook` script entrypoint
+├── pyproject.toml                # PEP 621 metadata & `woofbook` / `woofbook-server` scripts
 ├── requirements.txt              # Python dependencies
 ├── run_tests.py                  # Cross-platform test runner
 ├── woof_int8.npz                 # Underdog-Woof quantized weights (~39 MB, excluded from wheels)

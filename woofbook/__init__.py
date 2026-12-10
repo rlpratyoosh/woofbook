@@ -1,3 +1,5 @@
+from importlib.metadata import PackageNotFoundError, version as _package_version
+
 from .audio_exporter import AudioExporter
 from .checkpoint_manager import CheckpointManager
 from .config import (
@@ -35,7 +37,13 @@ from .weights import (
     get_cached_weights_path,
 )
 
+try:
+    __version__ = _package_version("woofbook")
+except PackageNotFoundError:
+    __version__ = "0.3.0"
+
 __all__ = [
+    "__version__",
     "WoofbookPipeline",
     "AudiobookPipeline",
     "PDFExtractor",

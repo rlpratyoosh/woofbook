@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-binaries:
-    name: Build binary (${{ matrix.archive_name }})
+    name: Build dual binary (${{ matrix.archive_name }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -19,16 +19,20 @@ jobs:
         include:
           - os: ubuntu-latest
             archive_name: woofbook-linux-x86_64.tar.gz
-            exe_name: woofbook
+            cli_exe: woofbook
+            server_exe: woofbook-server
           - os: windows-latest
             archive_name: woofbook-windows-x86_64.zip
-            exe_name: woofbook.exe
+            cli_exe: woofbook.exe
+            server_exe: woofbook-server.exe
           - os: macos-15
             archive_name: woofbook-macos-arm64.tar.gz
-            exe_name: woofbook
+            cli_exe: woofbook
+            server_exe: woofbook-server
           - os: macos-15-intel
             archive_name: woofbook-macos-x86_64.tar.gz
-            exe_name: woofbook
+            cli_exe: woofbook
+            server_exe: woofbook-server
 
     steps:
       - name: Checkout repository
@@ -40,16 +44,61 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      - name: Verify tag matches pyproject.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: python
+        run: |
+          import os
+          import re
+          from pathlib import Path
+
+          tag_ver = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          pyproject_text = Path("pyproject.toml").read_text(encoding="utf-8")
+          match = re.search(r'^version\s*=\s*"([^"]+)"', pyproject_text, re.MULTILINE)
+          pkg_ver = match.group(1) if match else ""
+          assert pkg_ver == tag_ver, (
+              f"Git tag v{tag_ver} does not match pyproject.toml version {pkg_ver!r}"
+          )
+          print(f"Verified tag v{tag_ver} matches pyproject.toml version {pkg_ver}")
+
       - name: Install package and PyInstaller
         run: |
           python -m pip install --upgrade pip
           pip install -e . pyinstaller
 
-      - name: Build --onedir binary and archive
-        run: python scripts/build_binary.py --archive-name "${{ matrix.archive_name }}"
+      - name: Build --onedir dual bundle, smoke-test CLI + server, and archive
+        run: python scripts/build_binary.py --smoke-test --archive-name "${{ matrix.archive_name }}"
 
-      - name: Smoke-test binary from external temporary directory
-        run: python scripts/smoke_test_binary.py --exe "${{ matrix.exe_name }}"
+      - name: Verify archive preserves both executables and shared _internal directory
+        shell: python
+        env:
+          ARCHIVE_PATH: dist/${{ matrix.archive_name }}
+          CLI_EXE: ${{ matrix.cli_exe }}
+          SERVER_EXE: ${{ matrix.server_exe }}
+        run: |
+          import os
+          import tarfile
+          import zipfile
+          from pathlib import Path
+
+          archive_path = Path(os.environ["ARCHIVE_PATH"])
+          cli_entry = f"woofbook/{os.environ['CLI_EXE']}"
+          server_entry = f"woofbook/{os.environ['SERVER_EXE']}"
+
+          assert archive_path.exists(), f"Missing archive: {archive_path}"
+          if archive_path.suffix == ".zip":
+              with zipfile.ZipFile(archive_path) as zf:
+                  names = {name.replace("\\", "/") for name in zf.namelist()}
+          else:
+              with tarfile.open(archive_path, "r:gz") as tf:
+                  names = {member.name.replace("\\", "/") for member in tf.getmembers()}
+
+          assert cli_entry in names, f"Missing {cli_entry} in {archive_path}"
+          assert server_entry in names, f"Missing {server_entry} in {archive_path}"
+          assert any(n.startswith("woofbook/_internal/") for n in names), (
+              f"Missing shared woofbook/_internal/ directory in {archive_path}"
+          )
+          print(f"Verified archive layout for {archive_path} ({len(names)} entries).")
 
       - name: Upload binary archive artifact
         uses: actions/upload-artifact@v4
@@ -58,8 +107,8 @@ jobs:
           path: dist/${{ matrix.archive_name }}
           if-no-files-found: error
 
-  build-python-dist:
-    name: Build & Verify Python sdist/wheel
+  verify-python-dist:
+    name: Verify slim Python wheel & sdist
     runs-on: ubuntu-latest
 
     steps:
@@ -72,20 +121,34 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install build and twine
+      - name: Verify tag matches pyproject.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: python
+        run: |
+          import os
+          import re
+          from pathlib import Path
+
+          tag_ver = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+          pyproject_text = Path("pyproject.toml").read_text(encoding="utf-8")
+          match = re.search(r'^version\s*=\s*"([^"]+)"', pyproject_text, re.MULTILINE)
+          pkg_ver = match.group(1) if match else ""
+          assert pkg_ver == tag_ver, (
+              f"Git tag v{tag_ver} does not match pyproject.toml version {pkg_ver!r}"
+          )
+          print(f"Verified tag v{tag_ver} matches pyproject.toml version {pkg_ver}")
+
+      - name: Install build tooling
         run: |
           python -m pip install --upgrade pip
-          pip install build twine
+          pip install build
 
       - name: Build sdist and wheel
         run: python -m build
 
-      - name: Validate distributions with twine
-        run: twine check dist/*
-
-      - name: Verify slim wheel/sdist contents and clean virtualenv install
+      - name: Verify wheel contents, asset bundling, and virtualenv entrypoints
+        shell: python
         run: |
-          python - <<'PY'
           import subprocess
           import tarfile
           import tempfile
@@ -108,6 +171,14 @@ jobs:
               names = zf.namelist()
               assert not any("woof_int8.npz" in n for n in names), "woof_int8.npz must not be in wheel"
               assert any(n.endswith("underdog_woof/respell.tsv") for n in names), "respell.tsv missing from wheel"
+              for static_file in (
+                  "woofbook/web/static/index.html",
+                  "woofbook/web/static/styles.css",
+                  "woofbook/web/static/app.js",
+                  "woofbook/web/static/scene.svg",
+                  "woofbook/web/static/favicon.svg",
+              ):
+                  assert any(n.endswith(static_file) for n in names), f"{static_file} missing from wheel"
 
           with tarfile.open(sdist_path, "r:gz") as tf:
               names = tf.getnames()
@@ -118,21 +189,15 @@ jobs:
               venv.create(venv_dir, with_pip=True)
               pip_bin = venv_dir / "bin" / "pip"
               cli_bin = venv_dir / "bin" / "woofbook"
+              server_bin = venv_dir / "bin" / "woofbook-server"
               subprocess.run([str(pip_bin), "install", str(wheel_path)], check=True)
               subprocess.run([str(cli_bin), "--help"], cwd=tmp_dir, check=True)
-          print(f"Verified wheel ({wheel_size_mb:.2f} MB) and sdist cleanly.")
-          PY
-
-      - name: Upload Python distribution artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: python-dist
-          path: dist/*
-          if-no-files-found: error
+              subprocess.run([str(server_bin), "--help"], cwd=tmp_dir, check=True)
+          print(f"Verified wheel ({wheel_size_mb:.2f} MB), sdist, static assets, and both entrypoints.")
 
   publish-release:
     name: Publish GitHub Release
-    needs: [build-binaries, build-python-dist]
+    needs: [build-binaries, verify-python-dist]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -149,43 +214,50 @@ jobs:
           merge-multiple: true
           path: release-assets
 
-      - name: Download Python distribution artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: python-dist
-          path: release-assets
-
       - name: Copy weights and generate SHA256SUMS.txt
         run: |
           cp woof_int8.npz release-assets/woof_int8.npz
           cd release-assets
           sha256sum * > SHA256SUMS.txt
 
+      - name: Build release notes from tag comments
+        shell: bash
+        run: |
+          TAG_BODY=$(git for-each-ref --format='%(contents)' "refs/tags/${GITHUB_REF_NAME}")
+          {
+            if [ -n "$TAG_BODY" ]; then
+              printf '%s\n\n---\n\n' "$TAG_BODY"
+            fi
+            cat <<'EOF'
+          ## Installation Notes
+
+          ### Standalone Desktop Archives (Zero Python Required)
+          Each archive extracts a single `woofbook/` directory containing **both** executables (`woofbook-server` for the local browser UI and `woofbook` for the CLI) sharing bundled Python, PDFium, FFmpeg, and the 39 MB `woof_int8.npz` weights:
+
+          - **Linux (`x86_64`)**: `tar -xzf woofbook-linux-x86_64.tar.gz && ./woofbook/woofbook-server` (or `./woofbook/woofbook --help`)
+          - **macOS (`arm64` Apple Silicon / `x86_64` Intel)**: Extract the archive and clear the Gatekeeper quarantine attribute once before first launch (binaries are currently unsigned):
+            ```bash
+            tar -xzf woofbook-macos-arm64.tar.gz
+            xattr -cr woofbook
+            ./woofbook/woofbook-server
+            ```
+          - **Windows (`x86_64`)**: Extract the `.zip` archive and double-click `woofbook\woofbook-server.exe` (or run `woofbook\woofbook.exe`). Because the binaries are unsigned, Windows SmartScreen may show a prompt: click **More info** -> **Run anyway**.
+
+          ### Python CLI & Web Server Install (via GitHub)
+          ```bash
+          uv tool install git+https://github.com/rlpratyoosh/woofbook
+          # or
+          pipx install git+https://github.com/rlpratyoosh/woofbook.git
+          ```
+
+          ### Checksums
+          Verify downloads using `SHA256SUMS.txt`. `woof_int8.npz` is also attached directly for automatic first-run caching by slim `uv`/`pipx` installs.
+          EOF
+          } > release-body.md
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
           files: release-assets/*
-          body: |
-            ## Installation Notes
-
-            ### Standalone Binaries (Zero Python Required)
-            Download the archive for your platform, extract it, and run `woofbook`:
-            - **Linux (`x86_64`)**: `tar -xzf woofbook-linux-x86_64.tar.gz && ./woofbook/woofbook --help`
-            - **macOS (`arm64` / `x86_64`)**: Extract the `.tar.gz` and clear the Gatekeeper quarantine attribute before first launch (binaries are currently unsigned):
-              ```bash
-              tar -xzf woofbook-macos-arm64.tar.gz
-              xattr -cr woofbook
-              ./woofbook/woofbook --help
-              ```
-            - **Windows (`x86_64`)**: Extract the `.zip` and run `woofbook\woofbook.exe`. Because the binary is unsigned, Windows SmartScreen may show a prompt — click **More info** → **Run anyway**.
-
-            ### Python CLI Install (via GitHub)
-            ```bash
-            uv tool install git+https://github.com/rlpratyoosh/woofbook.git
-            # or
-            pipx install git+https://github.com/rlpratyoosh/woofbook.git
-            ```
-
-            ### Checksums
-            Verify downloads using `SHA256SUMS.txt`. `woof_int8.npz` and the slim Python wheel/sdist are also attached directly for `uv`/`pipx` installs.
+          body_path: release-body.md

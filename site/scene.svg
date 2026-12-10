@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 640" role="img" aria-label="Golden dog wearing headphones beside an open book under an autumn oak tree">
+  <defs>
+    <linearGradient id="trunkGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#5B3018"/>
+      <stop offset="55%" stop-color="#7C4626"/>
+      <stop offset="100%" stop-color="#4A2511"/>
+    </linearGradient>
+    <linearGradient id="groundGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#EAD8BD" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#E6CFAF" stop-opacity="0.85"/>
+      <stop offset="70%" stop-color="#DEC198" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#EAD8BD" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="dogFur" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E7B16D"/>
+      <stop offset="100%" stop-color="#C9823C"/>
+    </linearGradient>
+  </defs>
+
+  <ellipse cx="320" cy="566" rx="225" ry="26" fill="url(#groundGrad)"/>
+  <ellipse cx="268" cy="566" rx="95" ry="12" fill="#D5B58B" opacity="0.5"/>
+
+  <g class="breeze-arcs" fill="none" stroke="#DFAC6C" stroke-linecap="round" opacity="0.55">
+    <path d="M55 415 C140 390, 215 440, 315 412 C385 392, 440 405, 510 385" stroke-width="2.5"/>
+    <path d="M90 432 C175 415, 250 452, 345 426" stroke-width="1.6" opacity="0.7"/>
+  </g>
+
+  <g class="tree-trunk">
+    <path d="M352 558 C345 505, 348 430, 344 352 C341 290, 326 248, 286 205 L306 196 C340 228, 355 262, 362 296 C375 258, 405 224, 444 195 L458 208 C422 238, 396 276, 384 328 C382 402, 388 486, 402 544 C416 554, 444 562, 470 568 C432 568, 404 562, 385 554 C372 562, 350 568, 318 570 C334 562, 345 560, 352 558 Z" fill="url(#trunkGrad)"/>
+    <path d="M348 312 C312 288, 266 268, 215 262 L222 250 C272 254, 318 272, 352 296 Z" fill="#5B3018"/>
+    <path d="M362 340 C360 390, 362 455, 368 518" fill="none" stroke="#421E0C" stroke-width="2.4" stroke-linecap="round" opacity="0.55"/>
+    <path d="M374 365 C374 420, 378 475, 384 522" fill="none" stroke="#9B623C" stroke-width="1.8" stroke-linecap="round" opacity="0.5"/>
+    <path d="M354 445 C354 476, 352 508, 346 534" fill="none" stroke="#421E0C" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+  </g>
+
+  <g class="canopy-sway">
+    <g fill="#B34714">
+      <circle cx="242" cy="212" r="56"/>
+      <circle cx="315" cy="148" r="68"/>
+      <circle cx="422" cy="162" r="64"/>
+      <circle cx="472" cy="235" r="58"/>
+      <circle cx="195" cy="252" r="44"/>
+    </g>
+    <g fill="#C85A17">
+      <circle cx="272" cy="182" r="52"/>
+      <circle cx="364" cy="134" r="62"/>
+      <circle cx="448" cy="196" r="54"/>
+      <circle cx="395" cy="238" r="50"/>
+      <circle cx="228" cy="244" r="42"/>
+      <circle cx="496" cy="262" r="40"/>
+    </g>
+    <g fill="#DF7D1C">
+      <circle cx="298" cy="165" r="46"/>
+      <circle cx="348" cy="195" r="48"/>
+      <circle cx="418" cy="158" r="46"/>
+      <circle cx="468" cy="218" r="44"/>
+      <circle cx="246" cy="214" r="38"/>
+      <circle cx="322" cy="232" r="36"/>
+    </g>
+    <g fill="#F0AA37">
+      <circle cx="332" cy="146" r="34"/>
+      <circle cx="388" cy="176" r="36"/>
+      <circle cx="275" cy="196" r="30"/>
+      <circle cx="445" cy="186" r="30"/>
+      <circle cx="412" cy="222" r="28"/>
+      <circle cx="215" cy="238" r="24"/>
+      <circle cx="362" cy="115" r="26"/>
+    </g>
+    <g fill="#F7CA63" opacity="0.9">
+      <circle cx="344" cy="132" r="16"/>
+      <circle cx="402" cy="164" r="18"/>
+      <circle cx="288" cy="184" r="15"/>
+      <circle cx="456" cy="202" r="14"/>
+      <circle cx="320" cy="214" r="14"/>
+    </g>
+  </g>
+
+  <g class="mascot-dog">
+    <path d="M352 528 C374 516, 392 522, 396 536 C382 544, 366 544, 352 542 Z" fill="#C9823C"/>
+    <path d="M276 538 C276 508, 304 494, 338 498 C362 501, 374 520, 368 544 C362 556, 336 558, 294 556 Z" fill="url(#dogFur)"/>
+    <path d="M274 522 C284 516, 298 524, 298 546 C284 548, 274 542, 274 522 Z" fill="#F8EAD5"/>
+    <ellipse cx="268" cy="552" rx="20" ry="8" fill="#E3AA66"/>
+    <ellipse cx="298" cy="554" rx="18" ry="8" fill="#D5924C"/>
+    <path d="M272 504 C284 512, 302 512, 312 504" fill="none" stroke="#A84910" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="286" cy="515" r="4.5" fill="#F4B942" stroke="#78350F" stroke-width="1"/>
+    <ellipse cx="288" cy="478" rx="28" ry="25" fill="#E6AE67"/>
+    <ellipse cx="268" cy="486" rx="14" ry="11" fill="#F8EAD5"/>
+    <ellipse cx="260" cy="482" rx="4.5" ry="3.4" fill="#3B1808"/>
+    <path d="M261 489 C265 493, 271 493, 275 489" fill="none" stroke="#3B1808" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M276 473 C279 470, 284 470, 287 473" fill="none" stroke="#3B1808" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M298 468 C312 472, 318 494, 308 504 C298 504, 292 488, 296 472 Z" fill="#B66B2C"/>
+    <path d="M268 462 C272 444, 305 442, 310 468" fill="none" stroke="#4A2511" stroke-width="5" stroke-linecap="round"/>
+    <rect x="292" y="466" width="16" height="22" rx="7" fill="#C85A17" stroke="#4A2511" stroke-width="2"/>
+    <rect x="296" y="471" width="8" height="12" rx="4" fill="#F0AA37"/>
+  </g>
+
+  <g class="open-book">
+    <path d="M180 562 L232 544 L286 558 L234 578 Z" fill="#7C3F1D"/>
+    <path d="M186 558 L232 542 L234 568 L188 574 Z" fill="#FFFDF9" stroke="#D8C2A3" stroke-width="1.2"/>
+    <path d="M232 542 L280 554 L276 572 L234 568 Z" fill="#FAF2E4" stroke="#D8C2A3" stroke-width="1.2"/>
+    <path d="M196 558 L224 549 M198 564 L225 555 M240 549 L268 556 M240 555 L267 562" stroke="#C5AD8C" stroke-width="1.4" stroke-linecap="round"/>
+  </g>
+
+  <g fill="#C85A17" opacity="0.85">
+    <path d="M148 564 C156 556, 168 558, 172 566 C164 572, 154 570, 148 564 Z"/>
+    <path d="M398 568 C406 560, 418 562, 422 570 C414 576, 404 574, 398 568 Z" fill="#DF7D1C"/>
+    <path d="M312 572 C318 566, 328 568, 332 574 C325 578, 317 577, 312 572 Z" fill="#B34714"/>
+  </g>
+</svg>

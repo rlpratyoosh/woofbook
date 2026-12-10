@@ -1,5 +1,5 @@
 include LICENSE README.md pyproject.toml requirements.txt run_tests.py
-recursive-include woofbook *.py *.html
+recursive-include woofbook *.py *.html *.css *.js *.svg
 recursive-include underdog_woof *.py *.tsv
 recursive-include tests *.py
 exclude woof_int8.npz *.npz

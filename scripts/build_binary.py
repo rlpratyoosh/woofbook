@@ -170,6 +170,11 @@ def _smoke_test_server(server_exe: Path, timeout_seconds: float = 20.0) -> None:
                 if "Woofbook" not in html_body:
                     raise AssertionError("Expected Woofbook HTML on GET /")
 
+            for static_asset in ("/static/styles.css", "/static/app.js", "/static/scene.svg"):
+                with opener.open(f"{base_url}{static_asset}", timeout=5) as resp:
+                    if resp.status != 200 or not resp.read():
+                        raise AssertionError(f"Expected non-empty 200 on {static_asset}")
+
             if not any(cookie.name == "woofbook_session" for cookie in cookie_jar):
                 raise AssertionError("Expected woofbook_session cookie after /auth exchange")
 

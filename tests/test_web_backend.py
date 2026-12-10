@@ -312,6 +312,38 @@ class TestWebBackend(unittest.TestCase):
         with patch.object(sys, "_MEIPASS", str(meipass_dir), create=True):
             self.assertEqual(load_index_html(), "<html>MEIPASS</html>")
 
+    def test_static_assets_serving_mime_types_and_traversal_guard(self):
+        with self._make_client() as client:
+            root_res = client.get("/")
+            self.assertEqual(root_res.status_code, 200)
+            self.assertIn("/static/styles.css", root_res.text)
+            self.assertIn("/static/app.js", root_res.text)
+
+            css_res = client.get("/static/styles.css")
+            self.assertEqual(css_res.status_code, 200)
+            self.assertIn("text/css", css_res.headers.get("content-type", ""))
+            self.assertIn("#FAF5EE", css_res.text)
+
+            js_res = client.get("/static/app.js")
+            self.assertEqual(js_res.status_code, 200)
+            self.assertIn("application/javascript", js_res.headers.get("content-type", ""))
+            self.assertIn("EventSource", js_res.text)
+
+            svg_res = client.get("/static/scene.svg")
+            self.assertEqual(svg_res.status_code, 200)
+            self.assertIn("image/svg+xml", svg_res.headers.get("content-type", ""))
+            self.assertIn("<svg", svg_res.text)
+
+            # Path traversal and missing static assets -> 404
+            self.assertEqual(client.get("/static/../server.py").status_code, 404)
+            self.assertEqual(client.get("/static/nonexistent.css").status_code, 404)
+
+            # Host validation still protects static assets
+            self.assertEqual(
+                client.get("/static/styles.css", headers={"Host": "evil.example.com"}).status_code,
+                403,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

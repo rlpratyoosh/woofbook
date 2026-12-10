@@ -1,17 +1,25 @@
 import asyncio
 import importlib.resources
 import json
+import mimetypes
 import queue
 import secrets
 import shutil
 import sys
 import tempfile
 from contextlib import asynccontextmanager
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Callable, Dict, Iterable, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from pydantic import BaseModel
 
 from woofbook.config import (
@@ -43,30 +51,68 @@ class LoadModelRequest(BaseModel):
     weights_path: Optional[str] = None
 
 
-def load_index_html() -> str:
-    """Load minimal single-page UI HTML from _MEIPASS, importlib.resources, or repo path."""
+_STATIC_MEDIA_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".json": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+}
+
+
+def _read_static_asset_bytes(relative_asset: str) -> Optional[bytes]:
+    """Read a static asset safely from _MEIPASS, importlib.resources, or local static/."""
+    normalized = relative_asset.replace("\\", "/").lstrip("/")
+    if not normalized:
+        return None
+
+    pure_path = PurePosixPath(normalized)
+    if pure_path.is_absolute() or ".." in pure_path.parts or "\x00" in normalized:
+        return None
+
     meipass = getattr(sys, "_MEIPASS", None)
     if meipass:
         meipass_dir = Path(meipass)
-        for candidate in (
-            meipass_dir / "woofbook" / "web" / "static" / "index.html",
-            meipass_dir / "web" / "static" / "index.html",
-            meipass_dir / "static" / "index.html",
+        for base in (
+            meipass_dir / "woofbook" / "web" / "static",
+            meipass_dir / "web" / "static",
+            meipass_dir / "static",
         ):
-            if candidate.is_file():
-                return candidate.read_text(encoding="utf-8")
+            base_resolved = base.resolve()
+            candidate = (base_resolved / Path(*pure_path.parts)).resolve()
+            if candidate.is_file() and candidate.is_relative_to(base_resolved):
+                return candidate.read_bytes()
 
     try:
-        resource = importlib.resources.files("woofbook.web").joinpath("static/index.html")
+        resource = importlib.resources.files("woofbook.web").joinpath("static", *pure_path.parts)
         if resource.is_file():
-            return resource.read_text(encoding="utf-8")
+            return resource.read_bytes()
     except Exception:
         pass
 
-    local_path = Path(__file__).resolve().parent / "static" / "index.html"
-    if local_path.is_file():
-        return local_path.read_text(encoding="utf-8")
+    local_base = (Path(__file__).resolve().parent / "static").resolve()
+    local_candidate = (local_base / Path(*pure_path.parts)).resolve()
+    if local_candidate.is_file() and local_candidate.is_relative_to(local_base):
+        return local_candidate.read_bytes()
 
+    return None
+
+
+def _media_type_for_asset(asset_path: str) -> str:
+    suffix = PurePosixPath(asset_path).suffix.lower()
+    if suffix in _STATIC_MEDIA_TYPES:
+        return _STATIC_MEDIA_TYPES[suffix]
+    guessed, _ = mimetypes.guess_type(asset_path)
+    return guessed or "application/octet-stream"
+
+
+def load_index_html() -> str:
+    """Load single-page UI HTML from _MEIPASS, importlib.resources, or repo path."""
+    raw = _read_static_asset_bytes("index.html")
+    if raw is not None:
+        return raw.decode("utf-8")
     raise FileNotFoundError("Could not locate woofbook/web/static/index.html")
 
 
@@ -245,6 +291,17 @@ def create_app(
     @app.get("/", response_class=HTMLResponse)
     async def index():
         return HTMLResponse(content=load_index_html(), status_code=200)
+
+    @app.get("/static/{asset_path:path}")
+    async def serve_static_asset(asset_path: str):
+        raw_bytes = _read_static_asset_bytes(asset_path)
+        if raw_bytes is None:
+            raise HTTPException(status_code=404, detail="Static asset not found.")
+        return Response(
+            content=raw_bytes,
+            media_type=_media_type_for_asset(asset_path),
+            headers={"Cache-Control": "no-cache"},
+        )
 
     @app.get("/api/model/status")
     async def get_model_status():

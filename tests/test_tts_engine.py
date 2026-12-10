@@ -1,10 +1,11 @@
+import threading
 import unittest
 from unittest.mock import MagicMock
 
 import numpy as np
 
 from woofbook.config import DEFAULT_MODEL_WEIGHTS_PATH
-from woofbook.tts_engine import TTSEngine
+from woofbook.tts_engine import SynthesisCancelledError, TTSEngine
 
 
 class TestTTSEngine(unittest.TestCase):
@@ -53,6 +54,28 @@ class TestTTSEngine(unittest.TestCase):
         self.assertEqual(callback_events[0], (1, 3, "First paragraph."))
         self.assertEqual(callback_events[1], (3, 3, "Second paragraph."))
         self.assertGreater(len(result_audio), 0)
+
+    def test_synthesize_paragraphs_respects_cancel_event(self):
+        tts_engine = TTSEngine(model_weights_path=DEFAULT_MODEL_WEIGHTS_PATH)
+        tts_engine.woof_model = MagicMock(
+            return_value=np.ones(2400, dtype=np.float32)
+        )
+        cancel_event = threading.Event()
+        calls = []
+
+        def cancel_after_first(idx: int, total: int, text: str):
+            calls.append(idx)
+            cancel_event.set()
+
+        with self.assertRaises(SynthesisCancelledError):
+            tts_engine.synthesize_paragraphs(
+                paragraphs=["First paragraph.", "Second paragraph."],
+                progress_callback=cancel_after_first,
+                cancel_event=cancel_event,
+            )
+
+        self.assertEqual(calls, [1])
+        self.assertEqual(tts_engine.woof_model.call_count, 1)
 
 
 if __name__ == "__main__":

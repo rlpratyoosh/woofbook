@@ -26,7 +26,7 @@ from .config_parser import (
 )
 from .pdf_extractor import Chapter, PDFExtractor
 from .pipeline import AudiobookPipeline, WoofbookPipeline, sanitize_filename
-from .tts_engine import TTSEngine
+from .tts_engine import SynthesisCancelledError, TTSEngine
 from .weights import (
     DEFAULT_WEIGHTS_URL,
     WEIGHTS_SHA256,
@@ -40,6 +40,7 @@ __all__ = [
     "AudiobookPipeline",
     "PDFExtractor",
     "Chapter",
+    "SynthesisCancelledError",
     "TTSEngine",
     "AudioExporter",
     "CheckpointManager",

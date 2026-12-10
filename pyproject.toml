@@ -18,6 +18,15 @@ dependencies = [
     "pypdfium2",
     "imageio-ffmpeg",
     "platformdirs",
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "httpx",
 ]
 
 [project.urls]
@@ -27,12 +36,14 @@ Issues = "https://github.com/rlpratyoosh/woofbook/issues"
 
 [project.scripts]
 woofbook = "woofbook.cli:main"
+woofbook-server = "woofbook.web.launcher:main"
 
 [tool.setuptools.packages.find]
 include = ["woofbook*", "underdog_woof*"]
 
 [tool.setuptools.package-data]
 underdog_woof = ["respell.tsv"]
+"woofbook.web" = ["static/*"]
 
 [tool.setuptools.exclude-package-data]
 "*" = ["woof_int8.npz", "*.npz"]

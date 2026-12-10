@@ -1,3 +1,4 @@
+import threading
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -18,6 +19,10 @@ from .config import (
     resolve_weights_path,
 )
 from .weights import download_weights
+
+
+class SynthesisCancelledError(RuntimeError):
+    """Raised when audio synthesis is cancelled via a cooperative cancel_event."""
 
 
 class TTSEngine:
@@ -109,6 +114,7 @@ class TTSEngine:
         pause_duration_seconds: float = DEFAULT_PARAGRAPH_PAUSE_SECONDS,
         pause_seconds: Optional[float] = None,
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
+        cancel_event: Optional[threading.Event] = None,
     ) -> np.ndarray:
         effective_pause = pause_seconds if pause_seconds is not None else pause_duration_seconds
         synthesized_audio_segments = []
@@ -116,6 +122,9 @@ class TTSEngine:
         total_paragraphs = len(paragraphs)
 
         for paragraph_index, paragraph_text in enumerate(paragraphs, start=1):
+            if cancel_event is not None and cancel_event.is_set():
+                raise SynthesisCancelledError("Synthesis cancelled by caller.")
+
             cleaned_paragraph = paragraph_text.strip()
             if not cleaned_paragraph:
                 continue
@@ -124,6 +133,10 @@ class TTSEngine:
                 progress_callback(paragraph_index, total_paragraphs, cleaned_paragraph)
 
             paragraph_audio = self.synthesize(cleaned_paragraph)
+
+            if cancel_event is not None and cancel_event.is_set():
+                raise SynthesisCancelledError("Synthesis cancelled by caller.")
+
             if len(paragraph_audio) > 0:
                 synthesized_audio_segments.append(paragraph_audio)
                 if paragraph_index < total_paragraphs and len(silence_segment) > 0:

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Woofbook Local Web UI</title>
+</head>
+<body>
+  <h1>Woofbook</h1>
+
+  <section>
+    <h2>1. Model</h2>
+    <label>
+      Voice:
+      <select id="voice">
+        <option value="juno" selected>juno</option>
+        <option value="mira">mira</option>
+      </select>
+    </label>
+    <button id="load-model-btn" type="button">Load Model</button>
+    <button id="unload-model-btn" type="button">Unload Model</button>
+    <span id="model-status">Model: checking...</span>
+  </section>
+
+  <hr>
+
+  <section>
+    <h2>2. PDF Source</h2>
+    <div>
+      <label>
+        Upload PDF:
+        <input id="pdf-file" type="file" accept=".pdf,application/pdf">
+      </label>
+    </div>
+    <div>
+      <label>
+        Or local PDF path:
+        <input id="pdf-path" type="text" size="50" placeholder="/path/to/book.pdf">
+      </label>
+    </div>
+    <div>
+      <label>
+        Format:
+        <select id="audio-format">
+          <option value="mp3" selected>mp3</option>
+          <option value="wav">wav</option>
+          <option value="m4b">m4b</option>
+        </select>
+      </label>
+      <label>
+        <input id="merge-master" type="checkbox" checked>
+        Merge chapters into single audiobook
+      </label>
+    </div>
+  </section>
+
+  <hr>
+
+  <section>
+    <h2>3. Generate</h2>
+    <button id="generate-btn" type="button">Generate Audiobook</button>
+    <button id="cancel-btn" type="button" disabled>Cancel</button>
+    <div id="job-progress">Idle</div>
+  </section>
+
+  <hr>
+
+  <section>
+    <h2>4. Output</h2>
+    <a id="download-link" href="#" hidden>
+      <button id="download-btn" type="button">Download Audio</button>
+    </a>
+    <a id="download-zip-link" href="#" hidden>
+      <button id="download-zip-btn" type="button">Download Chapters (.zip)</button>
+    </a>
+  </section>
+
+  <hr>
+
+  <section>
+    <h2>5. Server</h2>
+    <button id="shutdown-btn" type="button">Shutdown Server</button>
+    <span id="shutdown-status"></span>
+  </section>
+
+  <script>
+    const voiceEl = document.getElementById("voice");
+    const modelStatusEl = document.getElementById("model-status");
+    const loadBtn = document.getElementById("load-model-btn");
+    const unloadBtn = document.getElementById("unload-model-btn");
+
+    const pdfFileEl = document.getElementById("pdf-file");
+    const pdfPathEl = document.getElementById("pdf-path");
+    const audioFormatEl = document.getElementById("audio-format");
+    const mergeMasterEl = document.getElementById("merge-master");
+
+    const generateBtn = document.getElementById("generate-btn");
+    const cancelBtn = document.getElementById("cancel-btn");
+    const jobProgressEl = document.getElementById("job-progress");
+
+    const downloadLinkEl = document.getElementById("download-link");
+    const downloadZipLinkEl = document.getElementById("download-zip-link");
+
+    const shutdownBtn = document.getElementById("shutdown-btn");
+    const shutdownStatusEl = document.getElementById("shutdown-status");
+
+    let currentJobId = null;
+    let activeEventSource = null;
+
+    async function refreshModelStatus() {
+      try {
+        const res = await fetch("/api/model/status");
+        if (res.status === 401) {
+          modelStatusEl.textContent = "Unauthorized — open the /auth URL from your terminal.";
+          return;
+        }
+        const data = await res.json();
+        const details = data.voice ? ` (${data.voice})` : "";
+        const err = data.error ? ` — ${data.error}` : "";
+        modelStatusEl.textContent = `Model: ${data.state}${details}${err}`;
+      } catch (err) {
+        modelStatusEl.textContent = `Model status error: ${err}`;
+      }
+    }
+
+    loadBtn.addEventListener("click", async () => {
+      modelStatusEl.textContent = "Model: loading...";
+      loadBtn.disabled = true;
+      try {
+        const res = await fetch("/api/model/load", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ voice: voiceEl.value }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          modelStatusEl.textContent = `Load error: ${data.detail || res.statusText}`;
+        } else {
+          await refreshModelStatus();
+        }
+      } catch (err) {
+        modelStatusEl.textContent = `Load error: ${err}`;
+      } finally {
+        loadBtn.disabled = false;
+      }
+    });
+
+    unloadBtn.addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/model/unload", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) {
+          modelStatusEl.textContent = `Unload error: ${data.detail || res.statusText}`;
+        } else {
+          await refreshModelStatus();
+        }
+      } catch (err) {
+        modelStatusEl.textContent = `Unload error: ${err}`;
+      }
+    });
+
+    function updateJobUI(job) {
+      const p = job.progress || {};
+      const chapterPart = p.total_chapters
+        ? `Chapter ${p.chapter_index || 0}/${p.total_chapters}`
+        : "";
+      const pctPart = typeof p.percent === "number" && p.total_chapters ? ` (${p.percent}%)` : "";
+      const msg = p.message || job.status;
+      jobProgressEl.textContent = `${job.status.toUpperCase()}: ${[chapterPart + pctPart, msg].filter(Boolean).join(" — ")}`;
+
+      if (job.status === "completed") {
+        generateBtn.disabled = false;
+        cancelBtn.disabled = true;
+        downloadLinkEl.href = `/api/jobs/${job.job_id}/download`;
+        downloadLinkEl.hidden = false;
+        downloadZipLinkEl.href = `/api/jobs/${job.job_id}/download?bundle=zip`;
+        downloadZipLinkEl.hidden = false;
+        refreshModelStatus();
+      } else if (job.status === "cancelled" || job.status === "failed") {
+        generateBtn.disabled = false;
+        cancelBtn.disabled = true;
+        if (job.error) {
+          jobProgressEl.textContent = `${job.status.toUpperCase()}: ${job.error}`;
+        }
+      }
+    }
+
+    function closeEventStream() {
+      if (activeEventSource) {
+        activeEventSource.close();
+        activeEventSource = null;
+      }
+    }
+
+    generateBtn.addEventListener("click", async () => {
+      closeEventStream();
+      downloadLinkEl.hidden = true;
+      downloadZipLinkEl.hidden = true;
+
+      const formData = new FormData();
+      const file = pdfFileEl.files[0];
+      const pathText = pdfPathEl.value.trim();
+
+      if (file && pathText) {
+        jobProgressEl.textContent = "Error: Provide either an uploaded PDF or a local path, not both.";
+        return;
+      }
+      if (!file && !pathText) {
+        jobProgressEl.textContent = "Error: Select a PDF file or enter a local PDF path.";
+        return;
+      }
+
+      if (file) {
+        formData.append("file", file);
+      } else {
+        formData.append("pdf_path", pathText);
+      }
+      formData.append("voice", voiceEl.value);
+      formData.append("audio_format", audioFormatEl.value);
+      formData.append("merge_master", mergeMasterEl.checked ? "true" : "false");
+
+      generateBtn.disabled = true;
+      cancelBtn.disabled = false;
+      jobProgressEl.textContent = "Submitting job...";
+
+      try {
+        const res = await fetch("/api/jobs", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          jobProgressEl.textContent = `Error: ${data.detail || res.statusText}`;
+          generateBtn.disabled = false;
+          cancelBtn.disabled = true;
+          return;
+        }
+
+        currentJobId = data.job_id;
+        activeEventSource = new EventSource(`/api/jobs/${currentJobId}/events`);
+        activeEventSource.onmessage = (event) => {
+          const snapshot = JSON.parse(event.data);
+          updateJobUI(snapshot);
+          if (["completed", "cancelled", "failed"].includes(snapshot.status)) {
+            closeEventStream();
+          }
+        };
+        activeEventSource.onerror = async () => {
+          closeEventStream();
+          if (currentJobId) {
+            const poll = await fetch(`/api/jobs/${currentJobId}`);
+            if (poll.ok) {
+              updateJobUI(await poll.json());
+            }
+          }
+        };
+      } catch (err) {
+        jobProgressEl.textContent = `Error: ${err}`;
+        generateBtn.disabled = false;
+        cancelBtn.disabled = true;
+      }
+    });
+
+    cancelBtn.addEventListener("click", async () => {
+      if (!currentJobId) return;
+      cancelBtn.disabled = true;
+      await fetch(`/api/jobs/${currentJobId}/cancel`, { method: "POST" });
+    });
+
+    shutdownBtn.addEventListener("click", async () => {
+      shutdownBtn.disabled = true;
+      closeEventStream();
+      try {
+        const res = await fetch("/api/shutdown", { method: "POST" });
+        if (res.ok) {
+          shutdownStatusEl.textContent = "Server shutting down. You may now close this tab.";
+        } else {
+          shutdownStatusEl.textContent = "Shutdown request failed.";
+          shutdownBtn.disabled = false;
+        }
+      } catch (_err) {
+        shutdownStatusEl.textContent = "Server stopped. You may now close this tab.";
+      }
+    });
+
+    refreshModelStatus();
+  </script>
+</body>
+</html>

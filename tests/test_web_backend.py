@@ -334,6 +334,11 @@ class TestWebBackend(unittest.TestCase):
             self.assertIn("image/svg+xml", svg_res.headers.get("content-type", ""))
             self.assertIn("<svg", svg_res.text)
 
+            favicon_res = client.get("/static/favicon.svg")
+            self.assertEqual(favicon_res.status_code, 200)
+            self.assertIn("image/svg+xml", favicon_res.headers.get("content-type", ""))
+            self.assertIn("<svg", favicon_res.text)
+
             # Path traversal and missing static assets -> 404
             self.assertEqual(client.get("/static/../server.py").status_code, 404)
             self.assertEqual(client.get("/static/nonexistent.css").status_code, 404)
@@ -343,6 +348,62 @@ class TestWebBackend(unittest.TestCase):
                 client.get("/static/styles.css", headers={"Host": "evil.example.com"}).status_code,
                 403,
             )
+
+            # UI copy / layout regression checks: clean title, no subtitle/127.0.0.1 badge, favicon, custom dropdown, dark mode, no long dashes
+            index_html = root_res.text
+            self.assertIn("<title>Woofbook</title>", index_html)
+            self.assertIn('href="/static/favicon.svg"', index_html)
+            self.assertNotIn("Local Audiobook Generator", index_html)
+            self.assertIn('id="shutdown-modal"', index_html)
+            self.assertIn('id="theme-toggle-btn"', index_html)
+            self.assertIn('role="combobox"', index_html)
+            self.assertIn('role="listbox"', index_html)
+            self.assertNotIn("Connected: 127.0.0.1", index_html)
+            self.assertNotIn("127.0.0.1", index_html)
+            self.assertIn("blur(14px) saturate(165%)", css_res.text)
+            self.assertIn('html[data-theme="dark"]', css_res.text)
+            self.assertIn("prefers-reduced-transparency: reduce", css_res.text)
+            self.assertNotIn("has-active-cards", css_res.text)
+            self.assertIn("woofbook_theme", js_res.text)
+            self.assertNotIn("has-active-cards", js_res.text)
+
+            repo_root = Path(__file__).resolve().parent.parent
+            asset_dirs = [repo_root / "woofbook" / "web" / "static"]
+            docs_dir = repo_root / "docs"
+            self.assertTrue(docs_dir.is_dir())
+            self.assertFalse((repo_root / "site").exists())
+            asset_dirs.append(docs_dir)
+            for asset_dir in asset_dirs:
+                for asset_file in asset_dir.rglob("*"):
+                    if asset_file.is_file() and asset_file.suffix in {".html", ".css", ".js", ".svg"}:
+                        text = asset_file.read_text(encoding="utf-8")
+                        for forbidden in ("\u2014", "\u2013", "&mdash;", "&ndash;"):
+                            self.assertNotIn(
+                                forbidden,
+                                text,
+                                f"Found forbidden dash {forbidden!r} in {asset_file}",
+                            )
+
+            # Docs GitHub Pages subpath & offline checks
+            docs_html = (docs_dir / "index.html").read_text(encoding="utf-8")
+            docs_js = (docs_dir / "app.js").read_text(encoding="utf-8")
+            self.assertTrue((docs_dir / ".nojekyll").is_file())
+            self.assertIn('href="./styles.css"', docs_html)
+            self.assertIn('src="./app.js"', docs_html)
+            self.assertIn('href="./favicon.svg"', docs_html)
+            self.assertNotIn('href="/styles.css"', docs_html)
+            self.assertNotIn('src="/app.js"', docs_html)
+            for forbidden_host in ("api.github.com", "fonts.googleapis.com", "cdn.tailwindcss.com", "unpkg.com"):
+                self.assertNotIn(forbidden_host, docs_html)
+                self.assertNotIn(forbidden_host, docs_js)
+            for archive in (
+                "woofbook-windows-x86_64.zip",
+                "woofbook-macos-arm64.tar.gz",
+                "woofbook-macos-x86_64.tar.gz",
+                "woofbook-linux-x86_64.tar.gz",
+            ):
+                self.assertIn(archive, docs_html)
+                self.assertIn(archive, docs_js)
 
 
 if __name__ == "__main__":

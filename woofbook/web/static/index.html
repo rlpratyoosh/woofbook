@@ -3,224 +3,295 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Woofbook — Local Audiobook Generator</title>
+  <title>Woofbook</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <script>
+    try {
+      if (localStorage.getItem("woofbook_theme") === "dark") {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    } catch (_err) {}
+  </script>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
   <div id="leaf-stage" class="leaf-stage" aria-hidden="true"></div>
+  <div class="app-shell">
 
-  <main id="app-shell" class="app-shell">
-    <div class="workspace-col">
-      <header class="app-header">
-        <div class="brand">
-          <svg class="brand-icon" viewBox="0 0 64 64" aria-hidden="true">
-            <rect width="64" height="64" rx="14" fill="#FAF5EE"/>
-            <!-- Headphones & Dog Mascot -->
-            <path d="M16 32 C16 18, 48 18, 48 32" fill="none" stroke="#4A2511" stroke-width="4.5" stroke-linecap="round"/>
-            <rect x="12" y="27" width="8" height="14" rx="4" fill="#C85A17" stroke="#4A2511" stroke-width="1.5"/>
-            <rect x="44" y="27" width="8" height="14" rx="4" fill="#C85A17" stroke="#4A2511" stroke-width="1.5"/>
-            <circle cx="32" cy="31" r="12" fill="#E6AE67"/>
-            <ellipse cx="32" cy="35" rx="7" ry="5" fill="#F8EAD5"/>
-            <circle cx="32" cy="33" r="2.2" fill="#3B1808"/>
-            <circle cx="27.5" cy="28" r="1.5" fill="#3B1808"/>
-            <circle cx="36.5" cy="28" r="1.5" fill="#3B1808"/>
-            <!-- Open Book -->
-            <path d="M14 48 L32 43 L50 48 L48 56 L32 52 L16 56 Z" fill="#FFFDF9" stroke="#78350F" stroke-width="1.8" stroke-linejoin="round"/>
-            <line x1="32" y1="43" x2="32" y2="52" stroke="#78350F" stroke-width="1.5"/>
+    <header class="app-header">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 64 64" aria-hidden="true">
+          <rect class="brand-tile-bg" width="64" height="64" rx="14" fill="#FAF5EE"/>
+          <path class="brand-band" d="M16 32 C16 18, 48 18, 48 32" fill="none" stroke="#4A2511" stroke-width="4.5" stroke-linecap="round"/>
+          <rect class="brand-cup" x="12" y="27" width="8" height="14" rx="4" fill="#C85A17" stroke="#4A2511" stroke-width="1.5"/>
+          <rect class="brand-cup" x="44" y="27" width="8" height="14" rx="4" fill="#C85A17" stroke="#4A2511" stroke-width="1.5"/>
+          <circle class="brand-fur" cx="32" cy="31" r="12" fill="#E6AE67"/>
+          <ellipse class="brand-muzzle" cx="32" cy="35" rx="7" ry="5" fill="#F8EAD5"/>
+          <circle class="brand-face-detail" cx="32" cy="33" r="2.2" fill="#3B1808"/>
+          <circle class="brand-face-detail" cx="27.5" cy="28" r="1.5" fill="#3B1808"/>
+          <circle class="brand-face-detail" cx="36.5" cy="28" r="1.5" fill="#3B1808"/>
+          <path class="brand-book" d="M14 48 L32 43 L50 48 L48 56 L32 52 L16 56 Z" fill="#FFFDF9" stroke="#78350F" stroke-width="1.8" stroke-linejoin="round"/>
+          <line class="brand-book-spine" x1="32" y1="43" x2="32" y2="52" stroke="#78350F" stroke-width="1.5"/>
+        </svg>
+        <div class="brand-title-row">
+          <h1>Woofbook</h1>
+          <span id="app-version" class="brand-version" hidden></span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="theme-toggle-btn" class="btn theme-toggle-btn" type="button" aria-pressed="false" aria-label="Switch to dark mode">
+          <svg id="theme-icon-moon" class="theme-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.2 14.4A8.5 8.5 0 0 1 9.6 3.8a8.5 8.5 0 1 0 10.6 10.6Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <div>
-            <div class="brand-title-row">
-              <h1>Woofbook</h1>
-              <span id="app-version" class="brand-version" hidden></span>
-            </div>
-            <p class="brand-subtitle">Local Audiobook Generator</p>
-          </div>
-        </div>
-
-        <div class="header-actions">
-          <span id="conn-badge" class="conn-badge is-ready">
-            <span class="conn-dot" aria-hidden="true"></span>
-            <span id="conn-text">Connected: 127.0.0.1</span>
-          </span>
-          <button id="shutdown-btn" class="btn btn-danger-ghost" type="button">Shutdown Server</button>
-        </div>
-      </header>
-
-      <div id="auth-banner" class="banner banner-error" role="alert" hidden>
-        <span>
-          <strong>Session authentication required.</strong>
-          Open the authenticated <code>http://127.0.0.1:&lt;port&gt;/auth?token=...</code> URL printed in your
-          <code>woofbook-server</code> terminal window.
-        </span>
+          <svg id="theme-icon-sun" class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" hidden>
+            <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/>
+            <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          </svg>
+          <span id="theme-toggle-label">Dark Mode</span>
+        </button>
+        <button id="shutdown-btn" class="btn btn-danger-ghost" type="button">Shutdown Server</button>
       </div>
+    </header>
 
-      <div class="cards-grid">
-        <!-- Left Column: Model + PDF Source -->
-        <div class="card-stack">
-          <section class="card" aria-labelledby="model-heading">
-            <div class="card-head">
-              <h2 id="model-heading">TTS Engine Model</h2>
-              <span id="model-status-pill" class="status-pill" data-state="unloaded">Unloaded</span>
-            </div>
-
-            <label class="field-label" for="voice">Voice</label>
-            <select id="voice" class="select-input">
-              <option value="juno" selected>Juno (Warm Amber)</option>
-              <option value="mira">Mira (Crisp Cedar)</option>
-            </select>
-
-            <p id="weights-note" class="meta-note">Checking local weights cache...</p>
-            <p id="model-error" class="inline-error" role="alert" hidden></p>
-
-            <div class="btn-row">
-              <button id="load-model-btn" class="btn btn-primary" type="button">Load Model</button>
-              <button id="unload-model-btn" class="btn" type="button" disabled>Unload</button>
-            </div>
-          </section>
-
-          <section class="card" aria-labelledby="source-heading">
-            <div class="card-head">
-              <h2 id="source-heading">PDF Book Source</h2>
-            </div>
-
-            <div class="tabs" role="tablist" aria-label="PDF input mode">
-              <button id="tab-upload" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="panel-upload">
-                Upload PDF File
-              </button>
-              <button id="tab-path" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-path">
-                Enter Local Path
-              </button>
-            </div>
-
-            <div id="panel-upload" class="tab-panel" role="tabpanel" aria-labelledby="tab-upload">
-              <div id="dropzone" class="dropzone">
-                <input id="pdf-file" class="dropzone-input" type="file" accept=".pdf,application/pdf" aria-label="Upload PDF file">
-                <svg class="dropzone-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 2C9.5 6.2 5 8.2 4 13.4c-.6 3.1 2.2 5.6 5.6 5.8-.3 1.1-.6 2.1-1.1 2.8h2.2c.4-.8.7-1.7.9-2.8 3.6-.1 6.8-2.4 6.4-5.9C17.4 8.2 14.2 6.2 12 2z" fill="#C85A17"/>
-                </svg>
-                <p id="dropzone-title" class="dropzone-title">Drag &amp; drop PDF here</p>
-                <p id="dropzone-sub" class="dropzone-sub">or click to browse local files (.pdf)</p>
-              </div>
-            </div>
-
-            <div id="panel-path" class="tab-panel" role="tabpanel" aria-labelledby="tab-path" hidden>
-              <label class="field-label" for="pdf-path">Absolute PDF path on this computer</label>
-              <div class="path-row">
-                <input id="pdf-path" class="text-input" type="text" placeholder="/path/to/book.pdf">
-                <button id="inspect-path-btn" class="btn" type="button">Inspect</button>
-              </div>
-            </div>
-
-            <div id="inspect-box" class="inspect-box" hidden>
-              <p id="inspect-title" class="inspect-title"></p>
-              <p id="inspect-meta" class="inspect-meta"></p>
-              <details class="inspect-chapters">
-                <summary>Preview detected chapters</summary>
-                <ol id="inspect-chapters-list"></ol>
-              </details>
-            </div>
-
-            <p id="source-error" class="inline-error" role="alert" hidden></p>
-
-            <div class="options-row">
-              <div>
-                <span class="field-label">Audio format</span>
-                <div class="format-pills" role="group" aria-label="Output audio format">
-                  <button class="format-pill" type="button" data-format="mp3" aria-pressed="true">MP3</button>
-                  <button class="format-pill" type="button" data-format="m4b" aria-pressed="false">M4B</button>
-                  <button class="format-pill" type="button" data-format="wav" aria-pressed="false">WAV</button>
-                </div>
-              </div>
-
-              <label class="checkbox-label">
-                <input id="merge-master" type="checkbox" checked>
-                <span>Merge chapters into single master file</span>
-              </label>
-            </div>
-
-            <div class="generate-wrap">
-              <button id="generate-btn" class="btn btn-primary btn-full" type="button" disabled>
-                Generate Audiobook
-              </button>
-            </div>
-          </section>
-        </div>
-
-        <!-- Right Column: Live Progress + Output -->
-        <div class="card-stack">
-          <section id="progress-card" class="card" aria-labelledby="progress-heading" hidden>
-            <div class="card-head">
-              <h2 id="progress-heading">Conversion Progress</h2>
-              <span id="progress-status-label" class="status-pill">QUEUED</span>
-            </div>
-
-            <p id="progress-book" class="progress-book"></p>
-            <p id="progress-chapter" class="progress-chapter"></p>
-
-            <div class="leaf-progress-track" aria-hidden="true">
-              <div id="progress-fill" class="leaf-progress-fill"></div>
-              <svg id="progress-leaf" class="leaf-indicator" viewBox="0 0 24 24">
-                <path d="M12 2C9.5 6.2 5 8.2 4 13.4c-.6 3.1 2.2 5.6 5.6 5.8-.3 1.1-.6 2.1-1.1 2.8h2.2c.4-.8.7-1.7.9-2.8 3.6-.1 6.8-2.4 6.4-5.9C17.4 8.2 14.2 6.2 12 2z" fill="#C85A17" stroke="#FFFDF9" stroke-width="1.2"/>
-              </svg>
-            </div>
-
-            <div class="progress-telemetry">
-              <span id="progress-percent">0% Complete</span>
-            </div>
-
-            <div id="progress-snippet" class="snippet-box" aria-live="polite">Idle</div>
-
-            <div id="waveform" class="waveform" aria-hidden="true">
-              <span class="wave-bar" style="--wd: 0.00s"></span>
-              <span class="wave-bar" style="--wd: 0.12s"></span>
-              <span class="wave-bar" style="--wd: 0.24s"></span>
-              <span class="wave-bar" style="--wd: 0.36s"></span>
-              <span class="wave-bar" style="--wd: 0.18s"></span>
-              <span class="wave-bar" style="--wd: 0.08s"></span>
-              <span class="wave-bar" style="--wd: 0.30s"></span>
-              <span class="wave-bar" style="--wd: 0.42s"></span>
-              <span class="wave-bar" style="--wd: 0.15s"></span>
-              <span class="wave-bar" style="--wd: 0.27s"></span>
-              <span class="wave-bar" style="--wd: 0.05s"></span>
-              <span class="wave-bar" style="--wd: 0.33s"></span>
-            </div>
-
-            <div class="btn-row">
-              <button id="cancel-btn" class="btn btn-danger-ghost btn-full" type="button" disabled>
-                Cancel Generation
-              </button>
-            </div>
-          </section>
-
-          <section id="output-card" class="card" aria-labelledby="output-heading" hidden>
-            <div class="card-head">
-              <h2 id="output-heading">Output &amp; Cleanup</h2>
-            </div>
-
-            <p id="output-note" class="output-note"></p>
-
-            <div class="output-stack">
-              <a id="download-link" class="btn btn-primary btn-full" href="#">Download Audiobook</a>
-              <a id="download-zip-link" class="btn btn-full" href="#">Download Chapter ZIP</a>
-              <button id="convert-another-btn" class="btn btn-full" type="button">
-                Convert Another Book
-              </button>
-            </div>
-          </section>
-        </div>
-      </div>
+    <div id="auth-banner" class="banner banner-error" role="alert" hidden>
+      <span>
+        <strong>Session authentication required.</strong>
+        Open the authenticated <code>/auth?token=...</code> URL printed in your
+        <code>woofbook-server</code> terminal window.
+      </span>
     </div>
 
-    <!-- Editorial Autumn Tree Scene -->
-    <aside id="scene-container" class="scene-col" aria-label="Autumn reading tree illustration"></aside>
-  </main>
+    <main id="workspace-grid" class="workspace-grid">
+      <!-- Left Column: Model + PDF Source -->
+      <div class="left-col">
+        <section id="model-card" class="card model-card" aria-labelledby="model-heading">
+          <div class="card-head">
+            <h2 id="model-heading">TTS Engine Model</h2>
+            <span id="model-status-pill" class="status-pill" data-state="unloaded">Unloaded</span>
+          </div>
 
-  <section id="shutdown-screen" class="card shutdown-card" hidden>
-    <h2>Woofbook Server Stopped</h2>
-    <p class="meta-note">
-      The local server on <code>127.0.0.1</code> has shut down cleanly. You may now close this browser tab.
-    </p>
-  </section>
+          <span id="voice-label" class="field-label">Voice</span>
+          <input id="voice" type="hidden" value="juno">
+          <div id="voice-dropdown" class="voice-dropdown">
+            <button
+              id="voice-trigger"
+              class="voice-trigger"
+              type="button"
+              role="combobox"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="voice-listbox"
+              aria-labelledby="voice-label voice-trigger-text"
+            >
+              <span id="voice-trigger-text">Juno (Warm Amber)</span>
+              <svg class="voice-chevron" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M5.5 7.5 10 12l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+            <ul id="voice-listbox" class="voice-listbox" role="listbox" tabindex="-1" aria-labelledby="voice-label" hidden>
+              <li
+                id="voice-opt-juno"
+                class="voice-option"
+                role="option"
+                data-value="juno"
+                data-label="Juno (Warm Amber)"
+                aria-selected="true"
+                tabindex="-1"
+              >
+                <span class="voice-option-main">
+                  <span class="voice-option-name">Juno</span>
+                  <span class="voice-option-desc">Warm Amber</span>
+                </span>
+                <svg class="voice-option-check" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M5 10.5 8.5 14 15 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </li>
+              <li
+                id="voice-opt-mira"
+                class="voice-option"
+                role="option"
+                data-value="mira"
+                data-label="Mira (Crisp Cedar)"
+                aria-selected="false"
+                tabindex="-1"
+              >
+                <span class="voice-option-main">
+                  <span class="voice-option-name">Mira</span>
+                  <span class="voice-option-desc">Crisp Cedar</span>
+                </span>
+                <svg class="voice-option-check" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M5 10.5 8.5 14 15 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </li>
+            </ul>
+          </div>
+
+          <p id="weights-note" class="meta-note">Checking local weights cache...</p>
+          <p id="model-error" class="inline-error" role="alert" hidden></p>
+
+          <div class="btn-row">
+            <button id="load-model-btn" class="btn btn-primary" type="button">Load Model</button>
+            <button id="unload-model-btn" class="btn" type="button" hidden disabled>Unload</button>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="source-heading">
+          <div class="card-head">
+            <h2 id="source-heading">PDF Book Source</h2>
+          </div>
+
+          <div class="tabs" role="tablist" aria-label="PDF input mode">
+            <button id="tab-upload" class="tab-btn" type="button" role="tab" aria-selected="true" aria-controls="panel-upload">
+              Upload PDF File
+            </button>
+            <button id="tab-path" class="tab-btn" type="button" role="tab" aria-selected="false" aria-controls="panel-path">
+              Enter Local Path
+            </button>
+          </div>
+
+          <div id="panel-upload" class="tab-panel" role="tabpanel" aria-labelledby="tab-upload">
+            <div id="dropzone" class="dropzone">
+              <input id="pdf-file" class="dropzone-input" type="file" accept=".pdf,application/pdf" aria-label="Upload PDF file">
+              <svg class="dropzone-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path class="dropzone-leaf-fill" d="M12 2C9.5 6.2 5 8.2 4 13.4c-.6 3.1 2.2 5.6 5.6 5.8-.3 1.1-.6 2.1-1.1 2.8h2.2c.4-.8.7-1.7.9-2.8 3.6-.1 6.8-2.4 6.4-5.9C17.4 8.2 14.2 6.2 12 2z" fill="#C85A17"/>
+              </svg>
+              <p id="dropzone-title" class="dropzone-title">Drag &amp; drop PDF here</p>
+              <p id="dropzone-sub" class="dropzone-sub">or click to browse local files (.pdf)</p>
+            </div>
+          </div>
+
+          <div id="panel-path" class="tab-panel" role="tabpanel" aria-labelledby="tab-path" hidden>
+            <label class="field-label" for="pdf-path">Absolute PDF path on this computer</label>
+            <div class="path-row">
+              <input id="pdf-path" class="text-input" type="text" placeholder="/path/to/book.pdf">
+              <button id="inspect-path-btn" class="btn" type="button">Inspect</button>
+            </div>
+          </div>
+
+          <div id="inspect-box" class="inspect-box" hidden>
+            <p id="inspect-title" class="inspect-title"></p>
+            <p id="inspect-meta" class="inspect-meta"></p>
+            <details class="inspect-chapters">
+              <summary>Preview detected chapters</summary>
+              <ol id="inspect-chapters-list"></ol>
+            </details>
+          </div>
+
+          <p id="source-error" class="inline-error" role="alert" hidden></p>
+
+          <div class="options-row">
+            <div>
+              <span class="field-label">Audio format</span>
+              <div class="format-pills" role="group" aria-label="Output audio format">
+                <button class="format-pill" type="button" data-format="mp3" aria-pressed="true">MP3</button>
+                <button class="format-pill" type="button" data-format="m4b" aria-pressed="false">M4B</button>
+                <button class="format-pill" type="button" data-format="wav" aria-pressed="false">WAV</button>
+              </div>
+            </div>
+
+            <label class="checkbox-label">
+              <input id="merge-master" type="checkbox" checked>
+              <span>Merge chapters into single master file</span>
+            </label>
+          </div>
+
+          <div class="generate-wrap">
+            <button id="generate-btn" class="btn btn-primary btn-full" type="button" disabled>
+              Generate Audiobook
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Column: Active Job Cards + Integrated Autumn Tree -->
+      <div id="right-col" class="right-col">
+        <section id="progress-card" class="card" aria-labelledby="progress-heading" hidden>
+          <div class="card-head">
+            <h2 id="progress-heading">Conversion Progress</h2>
+            <span id="progress-status-label" class="status-pill">QUEUED</span>
+          </div>
+
+          <p id="progress-book" class="progress-book"></p>
+          <p id="progress-chapter" class="progress-chapter"></p>
+
+          <div class="leaf-progress-track" aria-hidden="true">
+            <div id="progress-fill" class="leaf-progress-fill"></div>
+            <svg id="progress-leaf" class="leaf-indicator" viewBox="0 0 24 24">
+              <path class="progress-leaf-shape" d="M12 2C9.5 6.2 5 8.2 4 13.4c-.6 3.1 2.2 5.6 5.6 5.8-.3 1.1-.6 2.1-1.1 2.8h2.2c.4-.8.7-1.7.9-2.8 3.6-.1 6.8-2.4 6.4-5.9C17.4 8.2 14.2 6.2 12 2z" fill="#C85A17" stroke="#FFFDF9" stroke-width="1.2"/>
+            </svg>
+          </div>
+
+          <div class="progress-telemetry">
+            <span id="progress-percent">0% Complete</span>
+          </div>
+
+          <div id="progress-snippet" class="snippet-box" aria-live="polite">Idle</div>
+
+          <div id="waveform" class="waveform" aria-hidden="true">
+            <span class="wave-bar" style="--wd: 0.00s"></span>
+            <span class="wave-bar" style="--wd: 0.12s"></span>
+            <span class="wave-bar" style="--wd: 0.24s"></span>
+            <span class="wave-bar" style="--wd: 0.36s"></span>
+            <span class="wave-bar" style="--wd: 0.18s"></span>
+            <span class="wave-bar" style="--wd: 0.08s"></span>
+            <span class="wave-bar" style="--wd: 0.30s"></span>
+            <span class="wave-bar" style="--wd: 0.42s"></span>
+            <span class="wave-bar" style="--wd: 0.15s"></span>
+            <span class="wave-bar" style="--wd: 0.27s"></span>
+            <span class="wave-bar" style="--wd: 0.05s"></span>
+            <span class="wave-bar" style="--wd: 0.33s"></span>
+          </div>
+
+          <div class="btn-row">
+            <button id="cancel-btn" class="btn btn-danger-ghost btn-full" type="button" disabled>
+              Cancel Generation
+            </button>
+          </div>
+        </section>
+
+        <section id="output-card" class="card" aria-labelledby="output-heading" hidden>
+          <div class="card-head">
+            <h2 id="output-heading">Output &amp; Cleanup</h2>
+          </div>
+
+          <p id="output-note" class="output-note"></p>
+
+          <div class="output-stack">
+            <a id="download-link" class="btn btn-primary btn-full" href="#">Download Audiobook</a>
+            <a id="download-zip-link" class="btn btn-full" href="#">Download Chapter ZIP</a>
+            <button id="convert-another-btn" class="btn btn-full" type="button">
+              Convert Another Book
+            </button>
+          </div>
+        </section>
+
+        <aside id="scene-container" class="scene-col" aria-label="Autumn reading tree illustration"></aside>
+      </div>
+    </main>
+
+    <section id="shutdown-screen" class="card shutdown-card" hidden>
+      <h2>Woofbook Server Stopped</h2>
+      <p class="meta-note">
+        The local server has shut down cleanly. You may now close this browser tab.
+      </p>
+    </section>
+  </div>
+
+  <div id="shutdown-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shutdown-modal-title" hidden>
+    <div class="modal-dialog">
+      <div class="card-head">
+        <h2 id="shutdown-modal-title">Shutdown Server?</h2>
+      </div>
+      <p class="modal-body">
+        Stop the local Woofbook server? Any active audiobook conversion will be cancelled cleanly.
+      </p>
+      <div class="modal-actions">
+        <button id="shutdown-cancel-btn" class="btn" type="button">Keep Running</button>
+        <button id="shutdown-confirm-btn" class="btn btn-danger-solid" type="button">Stop Server</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/static/app.js"></script>
 </body>

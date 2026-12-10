@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Woofbook | Local Audiobook Generator</title>
+  <meta name="description" content="Convert PDF books into chapterized MP3, M4B, and WAV audiobooks on your computer. Zero cloud, zero login, pure CPU via underdog_woof.">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <script>
+    try {
+      if (localStorage.getItem("woofbook_theme") === "dark") {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    } catch (_err) {}
+  </script>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="particle-stage" class="particle-stage" aria-hidden="true"></div>
+
+  <div class="page-shell">
+    <!-- Top Navigation Bar -->
+    <header class="top-nav">
+      <a class="brand" href="#">
+        <svg class="brand-icon" viewBox="0 0 64 64" aria-hidden="true">
+          <rect class="brand-tile-bg" width="64" height="64" rx="14" fill="#FAF5EE"/>
+          <path class="brand-band" d="M16 32 C16 18, 48 18, 48 32" fill="none" stroke="#4A2511" stroke-width="4.5" stroke-linecap="round"/>
+          <rect class="brand-cup" x="12" y="27" width="8" height="14" rx="4" fill="#C85A17" stroke="#4A2511" stroke-width="1.5"/>
+          <rect class="brand-cup" x="44" y="27" width="8" height="14" rx="4" fill="#C85A17" stroke="#4A2511" stroke-width="1.5"/>
+          <circle class="brand-fur" cx="32" cy="31" r="12" fill="#E6AE67"/>
+          <ellipse class="brand-muzzle" cx="32" cy="35" rx="7" ry="5" fill="#F8EAD5"/>
+          <circle class="brand-face-detail" cx="32" cy="33" r="2.2" fill="#3B1808"/>
+          <circle class="brand-face-detail" cx="27.5" cy="28" r="1.5" fill="#3B1808"/>
+          <circle class="brand-face-detail" cx="36.5" cy="28" r="1.5" fill="#3B1808"/>
+          <path class="brand-book" d="M14 48 L32 43 L50 48 L48 56 L32 52 L16 56 Z" fill="#FFFDF9" stroke="#78350F" stroke-width="1.8" stroke-linejoin="round"/>
+          <line class="brand-book-spine" x1="32" y1="43" x2="32" y2="52" stroke="#78350F" stroke-width="1.5"/>
+        </svg>
+        <span class="brand-text">
+          <span class="brand-name">Woofbook</span>
+          <span class="brand-sub">Local Audiobook Generator</span>
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#features">Features</a>
+        <a href="#how-it-works">How It Works</a>
+        <a href="#cli-install">CLI Install</a>
+        <a href="https://github.com/rlpratyoosh/woofbook" target="_blank" rel="noopener">GitHub (MIT)</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="theme-toggle-btn" class="pill-btn" type="button" aria-pressed="false" aria-label="Switch to dark mode">
+          <svg id="theme-icon-moon" class="theme-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20.2 14.4A8.5 8.5 0 0 1 9.6 3.8a8.5 8.5 0 1 0 10.6 10.6Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <svg id="theme-icon-sun" class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" hidden>
+            <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/>
+            <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          </svg>
+          <span id="theme-toggle-label">Dark Mode</span>
+        </button>
+        <a id="release-badge" class="release-pill" href="https://github.com/rlpratyoosh/woofbook/releases/latest" target="_blank" rel="noopener">
+          v0.2.0 | Released
+        </a>
+      </div>
+    </header>
+
+    <main>
+      <!-- Hero Section -->
+      <section class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow-pill">Fully Offline | Pure CPU TTS</span>
+          <h1 class="hero-title">Woofbook | Turn PDF Books Into Audiobooks, 100% Locally</h1>
+          <p class="hero-subtitle">
+            Convert any PDF into a natural-sounding audiobook on your computer. No cloud, no login, zero data leaves your machine. Powered by the <code>underdog_woof</code> model.
+          </p>
+
+          <!-- Smartphone Compatibility Notice (shown when a mobile device is detected) -->
+          <div id="mobile-notice" class="glass-card mobile-notice" role="status" hidden>
+            <span class="mobile-notice-badge">Desktop Only</span>
+            <p class="mobile-notice-text">
+              Woofbook is not made for smartphones. It runs locally on desktop computers and only supports <strong>Linux</strong>, <strong>macOS</strong>, and <strong>Windows</strong>.
+            </p>
+          </div>
+
+          <!-- Primary OS-Detected Download CTA Card -->
+          <a id="primary-download-card" class="glass-card download-cta" href="https://github.com/rlpratyoosh/woofbook/releases/latest">
+            <span class="download-cta-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 17.5v1.5A2 2 0 0 0 6 21h12a2 2 0 0 0 2-2v-1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <span class="download-cta-body">
+              <strong id="primary-download-title">Download Latest Release</strong>
+              <span id="primary-download-sub" class="download-cta-sub">v0.2.0 | Standalone bundles &amp; server UI</span>
+            </span>
+            <span id="detected-pill" class="detected-pill">Detected for your system</span>
+          </a>
+
+          <!-- Other Platform Links Row -->
+          <div class="platform-row" aria-label="Direct platform downloads">
+            <a class="platform-link" data-platform="windows" href="https://github.com/rlpratyoosh/woofbook/releases/latest/download/woofbook-windows-x86_64.zip">
+              <svg class="os-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 4.5 11 3.4v7.8H3V4.5Zm9 0 9-1.3v8h-9V4.5ZM3 12.8h8v7.8l-8-1.1v-6.7Zm9 0h9v8l-9-1.2v-6.8Z" fill="currentColor"/>
+              </svg>
+              <span>Windows x64 (.zip)</span>
+            </a>
+            <a class="platform-link" data-platform="macos-arm64" href="https://github.com/rlpratyoosh/woofbook/releases/latest/download/woofbook-macos-arm64.tar.gz">
+              <svg class="os-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M16.5 12.8c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.9-3.1-.8-1.6 0-3 .9-3.8 2.4-1.6 2.8-.4 7 1.1 9.2.8 1.1 1.7 2.3 2.9 2.3 1.2 0 1.6-.7 3-.7 1.4 0 1.8.7 3 .7 1.3 0 2.1-1.1 2.8-2.2.9-1.3 1.3-2.5 1.3-2.6 0-.1-2.3-.9-2.3-3.9ZM14.2 5.9c.6-.8 1.1-1.9 1-3-.9 0-2 .6-2.7 1.4-.6.7-1.1 1.8-.9 2.9 1 .1 2-.5 2.6-1.3Z" fill="currentColor"/>
+              </svg>
+              <span>macOS Apple Silicon (.tar.gz)</span>
+            </a>
+            <a class="platform-link" data-platform="macos-x64" href="https://github.com/rlpratyoosh/woofbook/releases/latest/download/woofbook-macos-x86_64.tar.gz">
+              <svg class="os-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M16.5 12.8c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.9-3.1-.8-1.6 0-3 .9-3.8 2.4-1.6 2.8-.4 7 1.1 9.2.8 1.1 1.7 2.3 2.9 2.3 1.2 0 1.6-.7 3-.7 1.4 0 1.8.7 3 .7 1.3 0 2.1-1.1 2.8-2.2.9-1.3 1.3-2.5 1.3-2.6 0-.1-2.3-.9-2.3-3.9ZM14.2 5.9c.6-.8 1.1-1.9 1-3-.9 0-2 .6-2.7 1.4-.6.7-1.1 1.8-.9 2.9 1 .1 2-.5 2.6-1.3Z" fill="currentColor"/>
+              </svg>
+              <span>macOS Intel (.tar.gz)</span>
+            </a>
+            <a class="platform-link" data-platform="linux" href="https://github.com/rlpratyoosh/woofbook/releases/latest/download/woofbook-linux-x86_64.tar.gz">
+              <svg class="os-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M8 14.5c1.2 1.8 6.8 1.8 8 0M9.5 10v1M14.5 10v1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              <span>Linux x64 (.tar.gz)</span>
+            </a>
+          </div>
+
+          <!-- Terminal Alternative Block -->
+          <div class="terminal-alt">
+            <div class="terminal-alt-head">
+              <span class="terminal-label">Terminal alternative:</span>
+              <div class="pm-toggle" role="tablist" aria-label="Package manager">
+                <button id="pm-uv" class="pm-btn" type="button" role="tab" aria-selected="true">uv</button>
+                <button id="pm-pipx" class="pm-btn" type="button" role="tab" aria-selected="false">pipx</button>
+              </div>
+            </div>
+            <div class="code-bar">
+              <code id="hero-cli-code">uv tool install git+https://github.com/rlpratyoosh/woofbook</code>
+              <button class="copy-btn" type="button" data-copy-target="hero-cli-code">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Full-size Tree SVG + Centered Enlarged Preview Window -->
+        <div class="hero-visual" aria-hidden="true">
+          <div id="hero-scene-wrap" class="hero-scene-wrap">
+            <svg class="scene-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 640" role="img" aria-label="Golden dog wearing headphones beside an open book under an autumn oak tree">
+              <defs>
+                <linearGradient id="trunkGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop class="trunk-stop-1" offset="0%" stop-color="#5B3018"/>
+                  <stop class="trunk-stop-2" offset="55%" stop-color="#7C4626"/>
+                  <stop class="trunk-stop-3" offset="100%" stop-color="#4A2511"/>
+                </linearGradient>
+                <linearGradient id="groundGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop class="ground-stop-1" offset="0%" stop-color="#EAD8BD" stop-opacity="0"/>
+                  <stop class="ground-stop-2" offset="30%" stop-color="#E6CFAF" stop-opacity="0.85"/>
+                  <stop class="ground-stop-3" offset="70%" stop-color="#DEC198" stop-opacity="0.9"/>
+                  <stop class="ground-stop-1" offset="100%" stop-color="#EAD8BD" stop-opacity="0"/>
+                </linearGradient>
+                <linearGradient id="dogFur" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop class="dog-fur-stop-1" offset="0%" stop-color="#E7B16D"/>
+                  <stop class="dog-fur-stop-2" offset="100%" stop-color="#C9823C"/>
+                </linearGradient>
+              </defs>
+              <ellipse cx="320" cy="566" rx="225" ry="26" fill="url(#groundGrad)"/>
+              <ellipse class="scene-ground-shadow" cx="268" cy="566" rx="95" ry="12" fill="#D5B58B" opacity="0.5"/>
+              <g class="breeze-arcs" fill="none" stroke="#DFAC6C" stroke-linecap="round" opacity="0.55">
+                <path d="M55 415 C140 390, 215 440, 315 412 C385 392, 440 405, 510 385" stroke-width="2.5"/>
+                <path d="M90 432 C175 415, 250 452, 345 426" stroke-width="1.6" opacity="0.7"/>
+              </g>
+              <g class="tree-trunk">
+                <path d="M352 558 C345 505, 348 430, 344 352 C341 290, 326 248, 286 205 L306 196 C340 228, 355 262, 362 296 C375 258, 405 224, 444 195 L458 208 C422 238, 396 276, 384 328 C382 402, 388 486, 402 544 C416 554, 444 562, 470 568 C432 568, 404 562, 385 554 C372 562, 350 568, 318 570 C334 562, 345 560, 352 558 Z" fill="url(#trunkGrad)"/>
+                <path class="scene-trunk-branch" d="M348 312 C312 288, 266 268, 215 262 L222 250 C272 254, 318 272, 352 296 Z" fill="#5B3018"/>
+                <path class="scene-bark-dark" d="M362 340 C360 390, 362 455, 368 518" fill="none" stroke="#421E0C" stroke-width="2.4" stroke-linecap="round" opacity="0.55"/>
+                <path class="scene-bark-light" d="M374 365 C374 420, 378 475, 384 522" fill="none" stroke="#9B623C" stroke-width="1.8" stroke-linecap="round" opacity="0.5"/>
+                <path class="scene-bark-dark" d="M354 445 C354 476, 352 508, 346 534" fill="none" stroke="#421E0C" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+              </g>
+              <g class="canopy-sway">
+                <g class="canopy-layer-1" fill="#B34714">
+                  <circle cx="242" cy="212" r="56"/>
+                  <circle cx="315" cy="148" r="68"/>
+                  <circle cx="422" cy="162" r="64"/>
+                  <circle cx="472" cy="235" r="58"/>
+                  <circle cx="195" cy="252" r="44"/>
+                </g>
+                <g class="canopy-layer-2" fill="#C85A17">
+                  <circle cx="272" cy="182" r="52"/>
+                  <circle cx="364" cy="134" r="62"/>
+                  <circle cx="448" cy="196" r="54"/>
+                  <circle cx="395" cy="238" r="50"/>
+                  <circle cx="228" cy="244" r="42"/>
+                  <circle cx="496" cy="262" r="40"/>
+                </g>
+                <g class="canopy-layer-3" fill="#DF7D1C">
+                  <circle cx="298" cy="165" r="46"/>
+                  <circle cx="348" cy="195" r="48"/>
+                  <circle cx="418" cy="158" r="46"/>
+                  <circle cx="468" cy="218" r="44"/>
+                  <circle cx="246" cy="214" r="38"/>
+                  <circle cx="322" cy="232" r="36"/>
+                </g>
+                <g class="canopy-layer-4" fill="#F0AA37">
+                  <circle cx="332" cy="146" r="34"/>
+                  <circle cx="388" cy="176" r="36"/>
+                  <circle cx="275" cy="196" r="30"/>
+                  <circle cx="445" cy="186" r="30"/>
+                  <circle cx="412" cy="222" r="28"/>
+                  <circle cx="215" cy="238" r="24"/>
+                  <circle cx="362" cy="115" r="26"/>
+                </g>
+                <g class="canopy-layer-5" fill="#F7CA63" opacity="0.9">
+                  <circle cx="344" cy="132" r="16"/>
+                  <circle cx="402" cy="164" r="18"/>
+                  <circle cx="288" cy="184" r="15"/>
+                  <circle cx="456" cy="202" r="14"/>
+                  <circle cx="320" cy="214" r="14"/>
+                </g>
+              </g>
+              <g class="mascot-dog">
+                <path class="dog-tail" d="M352 528 C374 516, 392 522, 396 536 C382 544, 366 544, 352 542 Z" fill="#C9823C"/>
+                <path d="M276 538 C276 508, 304 494, 338 498 C362 501, 374 520, 368 544 C362 556, 336 558, 294 556 Z" fill="url(#dogFur)"/>
+                <path class="dog-cream" d="M274 522 C284 516, 298 524, 298 546 C284 548, 274 542, 274 522 Z" fill="#F8EAD5"/>
+                <ellipse class="dog-paw-1" cx="268" cy="552" rx="20" ry="8" fill="#E3AA66"/>
+                <ellipse class="dog-paw-2" cx="298" cy="554" rx="18" ry="8" fill="#D5924C"/>
+                <path class="dog-collar" d="M272 504 C284 512, 302 512, 312 504" fill="none" stroke="#A84910" stroke-width="6" stroke-linecap="round"/>
+                <circle class="dog-tag" cx="286" cy="515" r="4.5" fill="#F4B942" stroke="#78350F" stroke-width="1"/>
+                <ellipse class="dog-head" cx="288" cy="478" rx="28" ry="25" fill="#E6AE67"/>
+                <ellipse class="dog-cream" cx="268" cy="486" rx="14" ry="11" fill="#F8EAD5"/>
+                <ellipse class="dog-ink" cx="260" cy="482" rx="4.5" ry="3.4" fill="#3B1808"/>
+                <path class="dog-ink-stroke" d="M261 489 C265 493, 271 493, 275 489" fill="none" stroke="#3B1808" stroke-width="1.8" stroke-linecap="round"/>
+                <path class="dog-ink-stroke" d="M276 473 C279 470, 284 470, 287 473" fill="none" stroke="#3B1808" stroke-width="2.2" stroke-linecap="round"/>
+                <path class="dog-ear" d="M298 468 C312 472, 318 494, 308 504 C298 504, 292 488, 296 472 Z" fill="#B66B2C"/>
+                <path class="dog-hp-band" d="M268 462 C272 444, 305 442, 310 468" fill="none" stroke="#4A2511" stroke-width="5" stroke-linecap="round"/>
+                <rect class="dog-hp-cup" x="292" y="466" width="16" height="22" rx="7" fill="#C85A17" stroke="#4A2511" stroke-width="2"/>
+                <rect class="dog-hp-pad" x="296" y="471" width="8" height="12" rx="4" fill="#F0AA37"/>
+              </g>
+              <g class="open-book">
+                <path class="book-cover" d="M180 562 L232 544 L286 558 L234 578 Z" fill="#7C3F1D"/>
+                <path class="book-page-left" d="M186 558 L232 542 L234 568 L188 574 Z" fill="#FFFDF9" stroke="#D8C2A3" stroke-width="1.2"/>
+                <path class="book-page-right" d="M232 542 L280 554 L276 572 L234 568 Z" fill="#FAF2E4" stroke="#D8C2A3" stroke-width="1.2"/>
+                <path class="book-lines" d="M196 558 L224 549 M198 564 L225 555 M240 549 L268 556 M240 555 L267 562" stroke="#C5AD8C" stroke-width="1.4" stroke-linecap="round"/>
+              </g>
+              <g class="ground-accents" opacity="0.85">
+                <path class="ground-accent-1" d="M148 564 C156 556, 168 558, 172 566 C164 572, 154 570, 148 564 Z" fill="#C85A17"/>
+                <path class="ground-accent-2" d="M398 568 C406 560, 418 562, 422 570 C414 576, 404 574, 398 568 Z" fill="#DF7D1C"/>
+                <path class="ground-accent-3" d="M312 572 C318 566, 328 568, 332 574 C325 578, 317 577, 312 572 Z" fill="#B34714"/>
+              </g>
+            </svg>
+          </div>
+
+          <div class="glass-card mini-browser">
+            <div class="mini-titlebar">
+              <div class="mini-dots">
+                <span></span>
+                <span></span>
+                <span></span>
+              </div>
+              <span class="mini-title">Woofbook</span>
+              <span class="mini-format">MP3</span>
+            </div>
+
+            <div class="mini-body">
+              <div class="mini-job-head">
+                <span class="mini-book">Converting: Animal Farm by George Orwell</span>
+                <span class="mini-status-pill">Running</span>
+              </div>
+
+              <div class="mini-track">
+                <div class="mini-fill"></div>
+                <svg class="mini-leaf" viewBox="0 0 24 24">
+                  <path class="mini-leaf-shape" d="M12 2C9.5 6.2 5 8.2 4 13.4c-.6 3.1 2.2 5.6 5.6 5.8-.3 1.1-.6 2.1-1.1 2.8h2.2c.4-.8.7-1.7.9-2.8 3.6-.1 6.8-2.4 6.4-5.9C17.4 8.2 14.2 6.2 12 2z" fill="#C85A17" stroke="#FFFDF9" stroke-width="1.2"/>
+                </svg>
+              </div>
+
+              <div class="mini-chapters">
+                <div class="mini-ch-row is-done">
+                  <span>Ch 1 | Old Major's Speech</span>
+                  <span>Done</span>
+                </div>
+                <div class="mini-ch-row is-done">
+                  <span>Ch 2 | The Rebellion</span>
+                  <span>Done</span>
+                </div>
+                <div class="mini-ch-row is-active">
+                  <span>Ch 3 | The Meeting in the Barn</span>
+                  <span>42%</span>
+                </div>
+              </div>
+
+              <div class="mini-footer">
+                <div class="mini-wave">
+                  <span style="--wd: 0.00s"></span>
+                  <span style="--wd: 0.12s"></span>
+                  <span style="--wd: 0.24s"></span>
+                  <span style="--wd: 0.36s"></span>
+                  <span style="--wd: 0.18s"></span>
+                  <span style="--wd: 0.08s"></span>
+                  <span style="--wd: 0.28s"></span>
+                  <span style="--wd: 0.40s"></span>
+                  <span style="--wd: 0.14s"></span>
+                  <span style="--wd: 0.22s"></span>
+                  <span style="--wd: 0.34s"></span>
+                  <span style="--wd: 0.10s"></span>
+                  <span style="--wd: 0.26s"></span>
+                  <span style="--wd: 0.44s"></span>
+                </div>
+                <div class="mini-controls-mock">
+                  <span class="mini-pill-mock">Pause</span>
+                  <span class="mini-btn-mock">42% Complete</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Feature Cards Row -->
+      <section id="features" class="section" aria-labelledby="features-heading">
+        <div class="section-head">
+          <h2 id="features-heading">Built for Local Listening</h2>
+        </div>
+
+        <div class="features-grid">
+          <article class="glass-card feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <rect x="5" y="11" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/>
+                <path d="M8 11V7.5a4 4 0 0 1 8 0V11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <h3>100% Private &amp; Offline</h3>
+            <p>Runs entirely on your CPU with zero internet or API calls.</p>
+          </article>
+
+          <article class="glass-card feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+                <path d="m12 12 8-4.5M12 12v9M12 12 4 7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <h3>Zero Dependencies</h3>
+            <p>Bundled with PDFium and FFmpeg. No external setup required.</p>
+          </article>
+
+          <article class="glass-card feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5v-13ZM20 5.5c0-.8-.7-1.5-1.5-1.5H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5v-13Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <h3>Smart Chapter Detection</h3>
+            <p>Automatically detects, parses, and merges audiobook chapters.</p>
+          </article>
+
+          <article class="glass-card feature-card">
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <rect x="3" y="4" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/>
+                <path d="M3 8.5h18M8 20h8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <h3>Double-Click Server UI</h3>
+            <p>Runs as a CLI or launches a local browser interface.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- How It Works & First-Launch Notes -->
+      <section id="how-it-works" class="section" aria-labelledby="how-heading">
+        <div class="section-head">
+          <h2 id="how-heading">How It Works</h2>
+        </div>
+
+        <div class="steps-grid">
+          <article class="glass-card step-card">
+            <span class="step-num">1</span>
+            <h3>Download &amp; Extract</h3>
+            <p>Grab the standalone archive for your OS and unzip it anywhere.</p>
+          </article>
+
+          <article class="glass-card step-card">
+            <span class="step-num">2</span>
+            <h3>Launch <code>woofbook-server</code></h3>
+            <p>Double-click the launcher to start the local server and open the UI automatically in your browser.</p>
+          </article>
+
+          <article class="glass-card step-card">
+            <span class="step-num">3</span>
+            <h3>Load &amp; Convert</h3>
+            <p>Load the bundled weights, upload a PDF or pass a local file path, and export MP3, M4B, or WAV.</p>
+          </article>
+        </div>
+
+        <details class="glass-card security-callout" open>
+          <summary>First-Launch Security Note (Unsigned Desktop Builds)</summary>
+          <div class="security-grid">
+            <div class="security-item">
+              <h4>Windows SmartScreen</h4>
+              <p>If Windows Defender SmartScreen appears on first launch, click <strong>More info</strong> then <strong>Run anyway</strong>.</p>
+            </div>
+            <div class="security-item">
+              <h4>macOS Gatekeeper</h4>
+              <p>Clear the quarantine attribute once in Terminal before opening:</p>
+              <div class="code-bar">
+                <code id="macos-xattr-cmd">xattr -cr &lt;extracted-folder&gt;</code>
+                <button class="copy-btn" type="button" data-copy-target="macos-xattr-cmd">Copy</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <!-- CLI & Developer Install -->
+      <section id="cli-install" class="section" aria-labelledby="cli-heading">
+        <div class="glass-card cli-card">
+          <div class="cli-card-head">
+            <div>
+              <h2 id="cli-heading">CLI &amp; Developer Install</h2>
+              <p class="cli-note">
+                Lightweight Python CLI installs automatically download and verify <code>woof_int8.npz</code> from GitHub Releases on first run.
+              </p>
+            </div>
+          </div>
+
+          <div class="cli-grid">
+            <div class="cli-block">
+              <span class="cli-block-label">Install from Git (uv / pipx)</span>
+              <div class="code-bar">
+                <code id="cli-uv-cmd">uv tool install git+https://github.com/rlpratyoosh/woofbook</code>
+                <button class="copy-btn" type="button" data-copy-target="cli-uv-cmd">Copy</button>
+              </div>
+              <div class="code-bar">
+                <code id="cli-pipx-cmd">pipx install git+https://github.com/rlpratyoosh/woofbook.git</code>
+                <button class="copy-btn" type="button" data-copy-target="cli-pipx-cmd">Copy</button>
+              </div>
+            </div>
+
+            <div class="cli-block">
+              <span class="cli-block-label">Common Invocations</span>
+              <div class="code-bar">
+                <code id="cli-run-cmd">woofbook book.pdf</code>
+                <button class="copy-btn" type="button" data-copy-target="cli-run-cmd">Copy</button>
+              </div>
+              <div class="code-bar">
+                <code id="cli-server-cmd">woofbook-server</code>
+                <button class="copy-btn" type="button" data-copy-target="cli-server-cmd">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Minimal Footer -->
+    <footer class="site-footer">
+      <span>Woofbook | MIT License</span>
+      <div class="footer-links">
+        <a href="https://github.com/rlpratyoosh/woofbook" target="_blank" rel="noopener">Repository</a>
+        <a href="https://github.com/rlpratyoosh/woofbook/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/rlpratyoosh/woofbook/issues" target="_blank" rel="noopener">Issues</a>
+      </div>
+    </footer>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -2,19 +2,31 @@
   "use strict";
 
   const authBannerEl = document.getElementById("auth-banner");
-  const connBadgeEl = document.getElementById("conn-badge");
-  const connTextEl = document.getElementById("conn-text");
   const versionBadgeEl = document.getElementById("app-version");
   const shutdownBtn = document.getElementById("shutdown-btn");
-  const appShellEl = document.getElementById("app-shell");
+  const workspaceGridEl = document.getElementById("workspace-grid");
   const shutdownScreenEl = document.getElementById("shutdown-screen");
+  const shutdownModalEl = document.getElementById("shutdown-modal");
+  const shutdownCancelBtn = document.getElementById("shutdown-cancel-btn");
+  const shutdownConfirmBtn = document.getElementById("shutdown-confirm-btn");
 
+  const modelCardEl = document.getElementById("model-card");
   const modelStatusPillEl = document.getElementById("model-status-pill");
-  const voiceSelectEl = document.getElementById("voice");
+  const voiceInputEl = document.getElementById("voice");
+  const voiceDropdownEl = document.getElementById("voice-dropdown");
+  const voiceTriggerBtn = document.getElementById("voice-trigger");
+  const voiceTriggerTextEl = document.getElementById("voice-trigger-text");
+  const voiceListboxEl = document.getElementById("voice-listbox");
+  const voiceOptions = Array.from(document.querySelectorAll(".voice-option"));
   const weightsNoteEl = document.getElementById("weights-note");
   const modelErrorEl = document.getElementById("model-error");
   const loadBtn = document.getElementById("load-model-btn");
   const unloadBtn = document.getElementById("unload-model-btn");
+
+  const themeToggleBtn = document.getElementById("theme-toggle-btn");
+  const themeIconMoonEl = document.getElementById("theme-icon-moon");
+  const themeIconSunEl = document.getElementById("theme-icon-sun");
+  const themeToggleLabelEl = document.getElementById("theme-toggle-label");
 
   const tabUploadBtn = document.getElementById("tab-upload");
   const tabPathBtn = document.getElementById("tab-path");
@@ -65,6 +77,51 @@
   let activeEventSource = null;
   let pollTimer = null;
   let modelLoadPollTimer = null;
+  let voiceMenuOpen = false;
+  let activeVoiceIndex = 0;
+
+  // ------------------------------------------------------------------ Theme & Particle Layer
+  function getCurrentTheme() {
+    return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  }
+
+  function syncThemeControls(theme) {
+    const isDark = theme === "dark";
+    if (themeToggleBtn) {
+      themeToggleBtn.setAttribute("aria-pressed", isDark ? "true" : "false");
+      themeToggleBtn.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+    }
+    if (themeIconMoonEl) themeIconMoonEl.hidden = isDark;
+    if (themeIconSunEl) themeIconSunEl.hidden = !isDark;
+    if (themeToggleLabelEl) themeToggleLabelEl.textContent = isDark ? "Light Mode" : "Dark Mode";
+    const sceneSvgEl = sceneContainerEl && sceneContainerEl.querySelector("svg");
+    if (sceneSvgEl) {
+      sceneSvgEl.setAttribute(
+        "aria-label",
+        isDark
+          ? "Dog wearing headphones beside an open book under a sky-blue moonlit tree"
+          : "Golden dog wearing headphones beside an open book under an autumn oak tree"
+      );
+    }
+  }
+
+  function applyTheme(theme, persist = true) {
+    const normalized = theme === "dark" ? "dark" : "light";
+    if (normalized === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    } else {
+      document.documentElement.removeAttribute("data-theme");
+    }
+    if (persist) {
+      try {
+        localStorage.setItem("woofbook_theme", normalized);
+      } catch (_err) {
+        // Ignore storage restriction errors
+      }
+    }
+    syncThemeControls(normalized);
+    rebuildParticles(normalized);
+  }
 
   // ------------------------------------------------------------------ Page Visibility CPU Guard
   function syncAnimationVisibility() {
@@ -73,40 +130,72 @@
   document.addEventListener("visibilitychange", syncAnimationVisibility);
   syncAnimationVisibility();
 
-  // ------------------------------------------------------------------ Falling Leaves Pool (14 GPU-composited leaves)
-  function initFallingLeaves() {
+  // ------------------------------------------------------------------ Full-Viewport Particle Pool
+  function rebuildParticles(theme = getCurrentTheme()) {
     if (!leafStageEl) return;
+    leafStageEl.innerHTML = "";
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       return;
     }
-    const colors = ["#C85A17", "#D97706", "#E59224", "#B34714", "#DF7D1C"];
-    const leafCount = 14;
-    const frag = document.createDocumentFragment();
-    for (let i = 0; i < leafCount; i++) {
-      const wrap = document.createElement("div");
-      wrap.className = "falling-leaf";
-      const leftPct = 4 + ((i * 7.1) % 92);
-      const dur = 11 + (i % 6) * 2.1;
-      const delay = -(i * 1.45);
-      const sway = (i % 2 === 0 ? -1 : 1) * (35 + (i % 4) * 14);
-      const driftEnd = sway * 1.9;
-      const size = 16 + (i % 4) * 4;
-      wrap.style.left = `${leftPct.toFixed(1)}%`;
-      wrap.style.width = `${size}px`;
-      wrap.style.height = `${size}px`;
-      wrap.style.setProperty("--dur", `${dur.toFixed(1)}s`);
-      wrap.style.setProperty("--delay", `${delay.toFixed(2)}s`);
-      wrap.style.setProperty("--sway", `${sway}px`);
-      wrap.style.setProperty("--drift-end", `${driftEnd}px`);
 
-      const color = colors[i % colors.length];
-      wrap.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="M12 2C9.5 6.2 5 8.2 4 13.4c-.6 3.1 2.2 5.6 5.6 5.8-.3 1.1-.6 2.1-1.1 2.8h2.2c.4-.8.7-1.7.9-2.8 3.6-.1 6.8-2.4 6.4-5.9C17.4 8.2 14.2 6.2 12 2z" fill="${color}"/><path d="M12 6v13" stroke="#78350F" stroke-width="1.1" stroke-linecap="round" opacity="0.45"/></svg>`;
-      frag.appendChild(wrap);
+    const frag = document.createDocumentFragment();
+    if (theme === "dark") {
+      const orbColors = ["#E0F2FE", "#BAE6FD", "#7DD3FC", "#38BDF8"];
+      const orbCount = 52;
+      for (let i = 0; i < orbCount; i++) {
+        const orb = document.createElement("div");
+        orb.className = "night-particle";
+        const leftPct = 1.5 + ((i * 7.3 + (i % 5) * 4.1) % 96.5);
+        const dur = 9.5 + (i % 7) * 1.8;
+        const delay = -((i * 1.17) % dur);
+        const sway = (i % 2 === 0 ? -1 : 1) * (10 + (i % 4) * 7);
+        const driftEnd = sway * 1.5;
+        const size = 2 + (i % 5);
+        const color = orbColors[i % orbColors.length];
+        orb.style.left = `${leftPct.toFixed(1)}%`;
+        orb.style.width = `${size}px`;
+        orb.style.height = `${size}px`;
+        orb.style.background = color;
+        orb.style.boxShadow = `0 0 ${6 + size * 2}px ${color}`;
+        orb.style.setProperty("--dur", `${dur.toFixed(1)}s`);
+        orb.style.setProperty("--delay", `${delay.toFixed(2)}s`);
+        orb.style.setProperty("--sway", `${sway}px`);
+        orb.style.setProperty("--drift-end", `${driftEnd}px`);
+        frag.appendChild(orb);
+      }
+    } else {
+      const leafColors = ["#D95314", "#E07016", "#EE9B1B", "#B83E10", "#C85A17"];
+      const leafCount = 32;
+      const leafPaths = [
+        (c) => `<path d="M12 2L9.8 6.4 5.2 5.4 6.8 9.8 3 12.2 6.6 15.2 5.6 18.6 11.2 17.6 11.4 22h1.2l.2-4.4 5.6 1-1-3.4 3.6-3-3.8-2.4 1.6-4.4-4.6 1L12 2z" fill="${c}"/><path d="M12 6.5v11.5" stroke="#5B3018" stroke-width="1" stroke-linecap="round" opacity="0.45"/>`,
+        (c) => `<path d="M12 2.5C9.6 4.4 8.5 7 9.2 8.7 7.1 7.9 5.1 9 5.3 11.3c.1 1.4 1.3 2.2.7 3.5-.6 1.2-1.9 2.3-1 3.7.9 1.3 2.8.8 4.4.4 1.2-.3 2-.4 2.6 2.8.6-3.2 1.4-3.1 2.6-2.8 1.6.4 3.5.9 4.4-.4.9-1.4-.4-2.5-1-3.7-.6-1.3.6-2.1.7-3.5.2-2.3-1.8-3.4-3.9-2.6.7-1.7-.4-4.3-2.8-6.2Z" fill="${c}"/><path d="M12 6v14" stroke="#5B3018" stroke-width="1" stroke-linecap="round" opacity="0.45"/>`,
+      ];
+      for (let i = 0; i < leafCount; i++) {
+        const wrap = document.createElement("div");
+        wrap.className = "falling-leaf";
+        const leftPct = 2 + ((i * 6.9 + (i % 4) * 5.2) % 94.5);
+        const dur = 11.5 + (i % 6) * 1.9;
+        const delay = -((i * 1.37) % dur);
+        const sway = (i % 2 === 0 ? -1 : 1) * (28 + (i % 4) * 14);
+        const driftEnd = sway * 1.8;
+        const size = 22 + (i % 3) * 5;
+        wrap.style.left = `${leftPct.toFixed(1)}%`;
+        wrap.style.width = `${size}px`;
+        wrap.style.height = `${size}px`;
+        wrap.style.setProperty("--dur", `${dur.toFixed(1)}s`);
+        wrap.style.setProperty("--delay", `${delay.toFixed(2)}s`);
+        wrap.style.setProperty("--sway", `${sway}px`);
+        wrap.style.setProperty("--drift-end", `${driftEnd}px`);
+
+        const color = leafColors[i % leafColors.length];
+        wrap.innerHTML = `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${leafPaths[i % leafPaths.length](color)}</svg>`;
+        frag.appendChild(wrap);
+      }
     }
     leafStageEl.appendChild(frag);
   }
 
-  // Inline scene.svg so canopy sway & animations stay lightweight and crisp
+  // Inline scene.svg so canopy sway & theme CSS variables apply seamlessly
   async function loadSceneIllustration() {
     if (!sceneContainerEl) return;
     try {
@@ -117,25 +206,154 @@
       const svgEl = sceneContainerEl.querySelector("svg");
       if (svgEl) {
         svgEl.classList.add("scene-svg");
+        syncThemeControls(getCurrentTheme());
       }
     } catch (_err) {
       // Non-fatal decorative asset fallback
     }
   }
 
+  // ------------------------------------------------------------------ Custom Voice Dropdown
+  function getSelectedVoice() {
+    return voiceInputEl ? voiceInputEl.value : "juno";
+  }
+
+  function highlightVoiceOption(index) {
+    if (!voiceOptions.length) return;
+    activeVoiceIndex = ((index % voiceOptions.length) + voiceOptions.length) % voiceOptions.length;
+    voiceOptions.forEach((opt, idx) => {
+      opt.classList.toggle("is-active", idx === activeVoiceIndex);
+    });
+    const activeOpt = voiceOptions[activeVoiceIndex];
+    if (voiceTriggerBtn && activeOpt && activeOpt.id) {
+      voiceTriggerBtn.setAttribute("aria-activedescendant", activeOpt.id);
+    }
+  }
+
+  function setVoiceValue(value) {
+    const matchIdx = voiceOptions.findIndex((opt) => opt.dataset.value === value);
+    const chosen = matchIdx >= 0 ? voiceOptions[matchIdx] : voiceOptions[0];
+    if (!chosen) return;
+    if (voiceInputEl) voiceInputEl.value = chosen.dataset.value;
+    if (voiceTriggerTextEl) voiceTriggerTextEl.textContent = chosen.dataset.label || chosen.dataset.value;
+    voiceOptions.forEach((opt) => {
+      opt.setAttribute("aria-selected", opt === chosen ? "true" : "false");
+    });
+    highlightVoiceOption(matchIdx >= 0 ? matchIdx : 0);
+  }
+
+  function openVoiceMenu() {
+    if (!voiceTriggerBtn || !voiceListboxEl || voiceTriggerBtn.disabled || voiceMenuOpen) return;
+    voiceMenuOpen = true;
+    voiceListboxEl.hidden = false;
+    voiceTriggerBtn.setAttribute("aria-expanded", "true");
+    if (modelCardEl) modelCardEl.classList.add("is-dropdown-open");
+    const selectedIdx = voiceOptions.findIndex((opt) => opt.getAttribute("aria-selected") === "true");
+    highlightVoiceOption(selectedIdx >= 0 ? selectedIdx : 0);
+  }
+
+  function closeVoiceMenu(restoreFocus = false) {
+    if (!voiceMenuOpen) return;
+    voiceMenuOpen = false;
+    if (voiceListboxEl) voiceListboxEl.hidden = true;
+    if (voiceTriggerBtn) {
+      voiceTriggerBtn.setAttribute("aria-expanded", "false");
+      voiceTriggerBtn.removeAttribute("aria-activedescendant");
+    }
+    if (modelCardEl) modelCardEl.classList.remove("is-dropdown-open");
+    if (restoreFocus && voiceTriggerBtn && !voiceTriggerBtn.disabled) {
+      voiceTriggerBtn.focus();
+    }
+  }
+
+  function setVoiceDisabled(disabled) {
+    if (!voiceTriggerBtn) return;
+    if (disabled) {
+      closeVoiceMenu(false);
+    }
+    voiceTriggerBtn.disabled = disabled;
+    voiceTriggerBtn.setAttribute("aria-disabled", disabled ? "true" : "false");
+  }
+
+  if (voiceTriggerBtn && voiceListboxEl) {
+    voiceTriggerBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (voiceMenuOpen) {
+        closeVoiceMenu(false);
+      } else {
+        openVoiceMenu();
+      }
+    });
+
+    voiceTriggerBtn.addEventListener("keydown", (e) => {
+      if (voiceTriggerBtn.disabled) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (!voiceMenuOpen) {
+          openVoiceMenu();
+        } else {
+          highlightVoiceOption(activeVoiceIndex + 1);
+        }
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!voiceMenuOpen) {
+          openVoiceMenu();
+        } else {
+          highlightVoiceOption(activeVoiceIndex - 1);
+        }
+      } else if (e.key === "Home" && voiceMenuOpen) {
+        e.preventDefault();
+        highlightVoiceOption(0);
+      } else if (e.key === "End" && voiceMenuOpen) {
+        e.preventDefault();
+        highlightVoiceOption(voiceOptions.length - 1);
+      } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        if (!voiceMenuOpen) {
+          openVoiceMenu();
+        } else {
+          const chosen = voiceOptions[activeVoiceIndex];
+          if (chosen) setVoiceValue(chosen.dataset.value);
+          closeVoiceMenu(true);
+        }
+      } else if (e.key === "Escape" && voiceMenuOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeVoiceMenu(true);
+      } else if (e.key === "Tab" && voiceMenuOpen) {
+        closeVoiceMenu(false);
+      }
+    });
+
+    voiceOptions.forEach((opt, idx) => {
+      opt.addEventListener("mouseenter", () => highlightVoiceOption(idx));
+      opt.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setVoiceValue(opt.dataset.value);
+        closeVoiceMenu(true);
+      });
+    });
+
+    document.addEventListener("click", (e) => {
+      if (voiceMenuOpen && voiceDropdownEl && !voiceDropdownEl.contains(e.target)) {
+        closeVoiceMenu(false);
+      }
+    });
+  }
+
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener("click", () => {
+      applyTheme(getCurrentTheme() === "dark" ? "light" : "dark", true);
+    });
+  }
+
   // ------------------------------------------------------------------ Helpers
   function showAuthRequiredBanner() {
     authBannerEl.hidden = false;
-    connBadgeEl.classList.remove("is-ready");
-    connBadgeEl.classList.add("is-offline");
-    connTextEl.textContent = "Auth required";
   }
 
   function hideAuthBanner() {
     authBannerEl.hidden = true;
-    connBadgeEl.classList.remove("is-offline");
-    connBadgeEl.classList.add("is-ready");
-    connTextEl.textContent = "Connected: 127.0.0.1";
   }
 
   async function apiFetch(url, options = {}) {
@@ -162,9 +380,30 @@
 
   function syncButtons() {
     const modelLoading = modelState === "downloading" || modelState === "loading";
-    loadBtn.disabled = modelLoading || jobActive;
-    unloadBtn.disabled = modelState !== "ready" || jobActive;
-    generateBtn.disabled = modelState !== "ready" || !hasValidPdfSource() || jobActive;
+    const modelReady = modelState === "ready";
+
+    if (modelReady) {
+      loadBtn.hidden = true;
+      loadBtn.disabled = true;
+      loadBtn.textContent = "Load Model";
+      unloadBtn.hidden = false;
+      unloadBtn.disabled = jobActive;
+    } else if (modelLoading) {
+      loadBtn.hidden = false;
+      loadBtn.disabled = true;
+      loadBtn.textContent = modelState === "downloading" ? "Downloading..." : "Loading...";
+      unloadBtn.hidden = true;
+      unloadBtn.disabled = true;
+    } else {
+      loadBtn.hidden = false;
+      loadBtn.disabled = jobActive;
+      loadBtn.textContent = "Load Model";
+      unloadBtn.hidden = true;
+      unloadBtn.disabled = true;
+    }
+
+    setVoiceDisabled(modelLoading || modelReady || jobActive);
+    generateBtn.disabled = !modelReady || !hasValidPdfSource() || jobActive;
     cancelBtn.disabled = !jobActive;
   }
 
@@ -187,15 +426,15 @@
     modelStatusPillEl.dataset.state = modelState;
     modelStatusPillEl.textContent = labelMap[modelState] || modelState;
 
-    if (data.voice && (voiceSelectEl.value !== data.voice) && !jobActive && modelState === "ready") {
-      voiceSelectEl.value = data.voice;
+    if (data.voice && (getSelectedVoice() !== data.voice) && !jobActive && modelState === "ready") {
+      setVoiceValue(data.voice);
     }
 
     if (modelState === "ready") {
       const voiceLabel = data.voice ? data.voice : "juno";
-      weightsNoteEl.textContent = `Weights loaded in RAM (39 MB · voice: ${voiceLabel})`;
+      weightsNoteEl.textContent = `Weights loaded in RAM (39 MB | voice: ${voiceLabel})`;
     } else if (data.weights_cached) {
-      weightsNoteEl.textContent = "Weights cached locally (39 MB · underdog_woof)";
+      weightsNoteEl.textContent = "Weights cached locally (39 MB | underdog_woof)";
     } else {
       weightsNoteEl.textContent = "Weights not cached yet (downloads ~39 MB on first load)";
     }
@@ -232,7 +471,7 @@
       const res = await apiFetch("/api/model/load", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ voice: voiceSelectEl.value }),
+        body: JSON.stringify({ voice: getSelectedVoice() }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -350,7 +589,7 @@
       inspectedBookTitle = data.title || "";
       inspectTitleEl.textContent = data.title || "Untitled PDF";
       const chapterCount = Array.isArray(data.chapters) ? data.chapters.length : 0;
-      inspectMetaEl.textContent = `${data.author || "Unknown Author"} · ${data.pages || 0} page(s) · ${chapterCount} chapter(s)`;
+      inspectMetaEl.textContent = `${data.author || "Unknown Author"} | ${data.pages || 0} page(s) | ${chapterCount} chapter(s)`;
 
       inspectChaptersListEl.innerHTML = "";
       for (const ch of data.chapters || []) {
@@ -533,7 +772,7 @@
       if (activeMode === "upload") {
         const fd = new FormData();
         fd.append("file", pdfFileInput.files[0]);
-        fd.append("voice", voiceSelectEl.value);
+        fd.append("voice", getSelectedVoice());
         fd.append("audio_format", selectedFormat);
         fd.append("merge_master", mergeMasterCheckbox.checked ? "true" : "false");
         res = await apiFetch("/api/jobs", { method: "POST", body: fd });
@@ -543,7 +782,7 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             pdf_path: pdfPathInput.value.trim(),
-            voice: voiceSelectEl.value,
+            voice: getSelectedVoice(),
             audio_format: selectedFormat,
             merge_master: mergeMasterCheckbox.checked,
           }),
@@ -619,27 +858,59 @@
     switchSourceTab(activeMode);
   });
 
-  // ------------------------------------------------------------------ Shutdown
-  shutdownBtn.addEventListener("click", async () => {
-    if (!window.confirm("Stop the local Woofbook server? Any active conversion will be cancelled.")) {
-      return;
+  // ------------------------------------------------------------------ Shutdown Modal
+  function openShutdownModal() {
+    if (!shutdownModalEl) return;
+    shutdownModalEl.hidden = false;
+    if (shutdownCancelBtn) shutdownCancelBtn.focus();
+  }
+
+  function closeShutdownModal() {
+    if (!shutdownModalEl) return;
+    shutdownModalEl.hidden = true;
+    shutdownBtn.focus();
+  }
+
+  shutdownBtn.addEventListener("click", openShutdownModal);
+
+  if (shutdownCancelBtn) {
+    shutdownCancelBtn.addEventListener("click", closeShutdownModal);
+  }
+
+  if (shutdownModalEl) {
+    shutdownModalEl.addEventListener("click", (e) => {
+      if (e.target === shutdownModalEl) {
+        closeShutdownModal();
+      }
+    });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && shutdownModalEl && !shutdownModalEl.hidden) {
+      closeShutdownModal();
     }
-    shutdownBtn.disabled = true;
-    stopStreamingAndPolling();
-    try {
-      await apiFetch("/api/shutdown", { method: "POST" });
-    } catch (_err) {
-      // Server may close socket immediately
-    }
-    appShellEl.hidden = true;
-    shutdownScreenEl.hidden = false;
-    connBadgeEl.classList.remove("is-ready");
-    connBadgeEl.classList.add("is-offline");
-    connTextEl.textContent = "Server stopped";
   });
 
+  if (shutdownConfirmBtn) {
+    shutdownConfirmBtn.addEventListener("click", async () => {
+      shutdownConfirmBtn.disabled = true;
+      shutdownBtn.disabled = true;
+      if (shutdownCancelBtn) shutdownCancelBtn.disabled = true;
+      stopStreamingAndPolling();
+      try {
+        await apiFetch("/api/shutdown", { method: "POST" });
+      } catch (_err) {
+        // Server may close socket immediately
+      }
+      if (shutdownModalEl) shutdownModalEl.hidden = true;
+      if (workspaceGridEl) workspaceGridEl.hidden = true;
+      shutdownScreenEl.hidden = false;
+    });
+  }
+
   // Initialize
-  initFallingLeaves();
+  setVoiceValue(getSelectedVoice());
+  applyTheme(getCurrentTheme(), false);
   loadSceneIllustration();
   refreshModelStatus();
 })();

@@ -1,11 +1,13 @@
 import argparse
 import secrets
 import socket
+import sys
 import threading
 import webbrowser
 from typing import Optional
 
 import uvicorn
+from uvicorn.config import LOGGING_CONFIG
 
 from woofbook.console import configure_console_encoding
 
@@ -84,11 +86,16 @@ def main(argv: Optional[list[str]] = None) -> None:
         on_startup=on_startup,
     )
 
+    # Fallback cleanly if launched without console streams in a frozen environment.
+    resolved_log_config = (
+        None if (sys.stdout is None or sys.stderr is None) else LOGGING_CONFIG
+    )
     config = uvicorn.Config(
         app=app,
         host="127.0.0.1",
         port=bound_port,
         log_level="info",
+        log_config=resolved_log_config,
     )
     server = uvicorn.Server(config=config)
     server_holder["server"] = server
